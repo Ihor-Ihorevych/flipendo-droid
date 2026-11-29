@@ -1,0 +1,786 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Flipendo: Harry Potter in the browser</title>
+<style>
+  :root {
+    --night: #0c0e16; --text: #efe6d2; --muted: rgba(239, 230, 210, .64); --line: rgba(239, 230, 210, .14);
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+    --sans: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  }
+  body { --accent: #e2a84b; --accent-ink: #2a1a06; --base: #150d0a; --glow: rgba(226, 168, 75, .34); }
+  body[data-game="hp2"] { --accent: #46b08a; --accent-ink: #06201a; --base: #07120f; --glow: rgba(70, 176, 138, .30); }
+  body[data-game="hp3"] { --accent: #8da6ea; --accent-ink: #0b1030; --base: #0a0c1f; --glow: rgba(141, 166, 234, .30); }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--base); color: var(--text); font: 15px/1.5 var(--sans); transition: background-color .9s; }
+  button { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+  /* ---- the stage: one scene per game, the page takes the light of the selected one ---- */
+  #launcher { position: fixed; inset: 0; overflow: hidden auto; }
+  #atmosphere { position: fixed; inset: 0; z-index: 0; }
+  .scene { position: absolute; inset: 0; opacity: 0; transition: opacity 1s ease; }
+  body[data-game="hp1"] .scene.hp1, body[data-game="hp2"] .scene.hp2, body[data-game="hp3"] .scene.hp3 { opacity: 1; }
+  .scene svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .scene .layer { transform: translate(calc(var(--mx, 0) * var(--k, 0) * 1px), calc(var(--my, 0) * var(--k, 0) * .6px)); transition: transform .5s ease-out; }
+  #atmosphere::after { content: ""; position: absolute; inset: 0; background:
+      linear-gradient(90deg, var(--base) 0%, color-mix(in srgb, var(--base) 82%, transparent) 30%, transparent 68%),
+      linear-gradient(0deg, var(--base) 0%, transparent 38%); }
+  .candle { animation: bob var(--d, 7s) ease-in-out var(--o, 0s) infinite alternate; }
+  .flame { animation: flicker 1.6s ease-in-out infinite alternate; transform-origin: center bottom; transform-box: fill-box; }
+  .win { animation: window 5s ease-in-out var(--o, 0s) infinite alternate; }
+  @keyframes bob { to { transform: translateY(-14px); } }
+  @keyframes flicker { to { transform: scaleY(1.18) scaleX(.9); opacity: .85; } }
+  @keyframes window { 0% { opacity: .95; } 45% { opacity: .95; } 55% { opacity: .35; } 100% { opacity: .9; } }
+  @media (prefers-reduced-motion: reduce) { .candle, .flame, .win { animation: none; } .scene .layer { transition: none; } }
+
+  /* ---- layout ---- */
+  .shell { position: relative; z-index: 1; min-height: 100%; display: grid; grid-template-columns: 300px minmax(0, 1fr); grid-template-rows: auto 1fr auto; column-gap: 0; padding: 0 clamp(16px, 3vw, 44px); }
+  .top { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: space-between; padding: 22px 0 10px; }
+  .brand { font: italic 400 30px/1 var(--serif); letter-spacing: .01em; }
+  .top nav { display: flex; gap: 6px; }
+  .link { background: none; border: 0; padding: 8px 12px; border-radius: 8px; cursor: pointer; color: var(--muted); }
+  .link:hover { color: var(--text); background: rgba(239, 230, 210, .08); }
+
+  .games { align-self: center; display: flex; flex-direction: column; gap: 6px; padding: 8px 0; }
+  .game { display: grid; grid-template-columns: 14px 1fr; column-gap: 14px; align-items: center; text-align: left; background: none; border: 0; border-left: 2px solid var(--line); padding: 14px 16px; cursor: pointer; border-radius: 0 10px 10px 0; color: var(--muted); transition: background .25s, color .25s, border-color .25s; }
+  .game:hover { background: rgba(239, 230, 210, .06); color: var(--text); }
+  .game[aria-pressed="true"] { border-left-color: var(--accent); color: var(--text); background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 18%, transparent), transparent); }
+  .game .dot { width: 9px; height: 9px; border-radius: 50%; background: rgba(239, 230, 210, .25); }
+  .game .dot.ready { background: #7fd49a; box-shadow: 0 0 10px #7fd49a88; }
+  .game .dot.off { background: transparent; border: 1px solid rgba(239, 230, 210, .3); }
+  .game b { display: block; font: 500 20px/1.15 var(--serif); }
+  .game i { display: block; font-style: normal; font-size: 13px; opacity: .8; margin-top: 2px; }
+
+  .stage { align-self: end; padding: 0 0 clamp(12px, 3vh, 36px) clamp(0px, 3vw, 54px); max-width: 720px; }
+  .stage h1 { margin: 0; font: 500 clamp(40px, 6.6vw, 92px)/.98 var(--serif); letter-spacing: -.01em; text-wrap: balance; }
+  .stage h1 small { display: block; font: italic 400 clamp(18px, 2.2vw, 28px)/1.2 var(--serif); color: var(--muted); margin-bottom: 8px; letter-spacing: 0; }
+  .stage .lede { margin: 18px 0 0; max-width: 56ch; font: 400 18px/1.55 var(--serif); color: color-mix(in srgb, var(--text) 86%, transparent); }
+  .status { display: inline-flex; align-items: center; gap: 9px; margin-top: 16px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: rgba(12, 14, 22, .55); color: var(--muted); font-size: 13.5px; backdrop-filter: blur(6px); }
+  .status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+  .status.warn::before { background: #e0a060; } .status.off::before { background: transparent; border: 1px solid var(--muted); }
+
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 26px; }
+  .play { border: 0; cursor: pointer; padding: 15px 44px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font: 700 18px var(--sans); box-shadow: 0 0 0 0 var(--glow), 0 12px 34px -10px var(--glow); transition: transform .15s, box-shadow .25s, filter .2s; }
+  .play:hover { transform: translateY(-1px); box-shadow: 0 0 0 6px var(--glow), 0 14px 40px -10px var(--glow); }
+  .play:active { transform: translateY(1px); }
+  .play[disabled] { background: rgba(239, 230, 210, .14); color: var(--muted); box-shadow: none; cursor: not-allowed; transform: none; }
+  .ghost { cursor: pointer; padding: 13px 20px; border-radius: 999px; border: 1px solid var(--line); background: rgba(12, 14, 22, .5); backdrop-filter: blur(6px); }
+  .ghost:hover { border-color: var(--accent); }
+  .files { margin-top: 18px; color: var(--muted); font-size: 14px; max-width: 58ch; }
+  .files b { color: var(--text); font-weight: 600; }
+  .files .forget { background: none; border: 0; padding: 0; margin-left: 8px; color: var(--accent); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+
+  .foot { grid-column: 1 / -1; padding: 14px 0 20px; color: var(--muted); font-size: 12.5px; display: flex; flex-wrap: wrap; gap: 6px 22px; justify-content: space-between; }
+
+  @media (max-width: 860px) {
+    .shell { grid-template-columns: 1fr; grid-template-rows: auto auto 1fr auto; }
+    .games { flex-direction: row; overflow-x: auto; gap: 4px; padding: 4px 0 8px; }
+    .game { border-left: 0; border-bottom: 2px solid var(--line); border-radius: 10px 10px 0 0; white-space: nowrap; padding: 10px 14px; }
+    .game[aria-pressed="true"] { border-bottom-color: var(--accent); background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 16%, transparent), transparent); }
+    .game i { display: none; } .game b { font-size: 17px; }
+    .stage { padding-left: 0; padding-top: 28vh; }
+    #atmosphere::after { background: linear-gradient(0deg, var(--base) 0%, color-mix(in srgb, var(--base) 78%, transparent) 55%, transparent 90%); }
+  }
+
+  /* ---- loading, game, panel ---- */
+  #loading { position: fixed; inset: 0; z-index: 20; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 14px; background: var(--base); text-align: center; padding: 24px; }
+  #loading.show { display: flex; }
+  #loading h2 { margin: 0; font: 500 clamp(28px, 5vw, 52px)/1.05 var(--serif); }
+  #loading .bar { width: min(420px, 80vw); height: 5px; border-radius: 3px; background: rgba(239, 230, 210, .14); overflow: hidden; }
+  #loading .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+  #loading p { margin: 0; color: var(--muted); max-width: 46ch; min-height: 3em; }
+  /* the game stays laid out (the engine reads the canvas size when it starts) but unseen until its first frame */
+  #game { position: fixed; inset: 0; z-index: 10; background: #000; opacity: 0; pointer-events: none; }
+  #game.show { opacity: 1; pointer-events: auto; }
+  /* the engine sets a fixed 800x600 size on the canvas: it is centred, and with .fit (the default; ?nofit=1 turns it off) fitted to the window
+     at 4:3 (mouse positions are scaled by the displayed size) */
+  #canvas { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: block; outline: none; background: #000; }
+  #game.fit #canvas { width: min(100vw, calc(100vh * 4 / 3)) !important; height: min(100vh, calc(100vw * 3 / 4)) !important; }
+  #fps { position: fixed; right: 52px; top: 8px; z-index: 12; font: 600 13px ui-monospace, Consolas, monospace; color: #9be39b; pointer-events: none; text-shadow: 0 1px 3px #000; }
+  #gear { position: fixed; right: 8px; top: 5px; z-index: 13; width: 34px; height: 30px; border: 1px solid #fff4; border-radius: 6px; background: #000a; color: #fff; font-size: 17px; cursor: pointer; display: none; }
+  body.playing #gear { display: block; }
+  #panel { position: fixed; inset: 0; z-index: 30; display: none; align-items: center; justify-content: center; background: #05060cb8; backdrop-filter: blur(3px); }
+  #panel.open { display: flex; }
+  #card { width: min(500px, 94vw); max-height: 92vh; overflow: auto; background: #151824; border: 1px solid var(--line); border-radius: 16px; padding: 22px 24px; box-shadow: 0 20px 70px #000b; scrollbar-color: #3a3f55 transparent; scrollbar-width: thin; }
+  #card h2 { margin: 0 0 14px; font: 500 28px/1.1 var(--serif); }
+  #card h3 { margin: 22px 0 6px; font: 600 14px var(--sans); color: var(--accent); }
+  .row { display: flex; align-items: center; gap: 12px; margin: 10px 0; }
+  .row label { flex: 0 0 118px; color: var(--muted); }
+  .row .ctl { flex: 1; display: flex; align-items: center; gap: 10px; }
+  .row input[type=range] { flex: 1; accent-color: var(--accent); }
+  .row select, .row button, .panelbtn { background: #20232f; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 7px 12px; font: inherit; cursor: pointer; }
+  .row button:hover, .panelbtn:hover { border-color: var(--accent); }
+  .val { min-width: 36px; text-align: right; font-variant-numeric: tabular-nums; }
+  .note { color: #e0a060; font-size: 13px; margin: 2px 0 0 130px; min-height: 1em; }
+  .keys { display: grid; grid-template-columns: 1fr auto; gap: 6px 18px; margin: 8px 0 0; font-size: 14px; }
+  .keys dt { color: var(--muted); } .keys dd { margin: 0; text-align: right; }
+  .keys kbd { font: 600 12px var(--sans); background: #20232f; border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; }
+  .panelfoot { display: flex; gap: 10px; justify-content: flex-end; margin-top: 22px; }
+  .panelfoot .primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 700; }
+  /* ---- touch controls (phones): shown while the game wants the mouse locked, i.e. in play, not in a menu ---- */
+  #touch { position: fixed; inset: 0; z-index: 14; display: none; touch-action: none; user-select: none; -webkit-user-select: none; pointer-events: none; }
+  #touch.active { display: block; }
+  #touch .zone { position: absolute; top: 0; bottom: 0; touch-action: none; pointer-events: auto; }
+  #stickZone { left: 0; width: 42%; } #lookZone { left: 42%; right: 0; }
+  #stick { position: absolute; width: 132px; height: 132px; margin: -66px 0 0 -66px; border-radius: 50%; border: 2px solid rgba(239, 230, 210, .35); background: rgba(12, 14, 22, .35); display: none; pointer-events: none; }
+  #stick.on { display: block; }
+  #knob { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; background: rgba(239, 230, 210, .55); }
+  #touch .btn { position: absolute; pointer-events: auto; touch-action: none; border-radius: 50%; border: 2px solid rgba(239, 230, 210, .5); background: rgba(12, 14, 22, .45); color: #efe6d2; font: 600 14px var(--sans); display: grid; place-items: center; backdrop-filter: blur(3px); }
+  #touch .btn.down { background: color-mix(in srgb, var(--accent) 60%, rgba(12, 14, 22, .6)); border-color: var(--accent); }
+  #touch .btn.small { width: 52px; height: 52px; font-size: 12px; }
+  #btnCast { right: calc(24px + env(safe-area-inset-right)); bottom: calc(28px + env(safe-area-inset-bottom)); width: 92px; height: 92px; font-size: 16px; }
+  #btnJump { right: calc(128px + env(safe-area-inset-right)); bottom: calc(24px + env(safe-area-inset-bottom)); width: 68px; height: 68px; }
+  #btnUse { right: calc(30px + env(safe-area-inset-right)); bottom: calc(136px + env(safe-area-inset-bottom)); width: 62px; height: 62px; }
+  #btnPotion { right: calc(104px + env(safe-area-inset-right)); bottom: calc(104px + env(safe-area-inset-bottom)); width: 56px; height: 56px; font-size: 12px; }
+  #btnMenu { left: calc(10px + env(safe-area-inset-left)); top: calc(10px + env(safe-area-inset-top)); }
+  #btnMap { left: calc(70px + env(safe-area-inset-left)); top: calc(10px + env(safe-area-inset-top)); }
+  #btnSkip { left: calc(130px + env(safe-area-inset-left)); top: calc(10px + env(safe-area-inset-top)); }
+  #rotate { position: fixed; inset: 0; z-index: 50; display: none; place-items: center; text-align: center; background: var(--base); color: var(--text); font: 500 22px/1.4 var(--serif); padding: 24px; }
+  body.portrait-touch.playing #rotate { display: grid; }
+  #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 40; background: #20232f; border: 1px solid var(--line); border-radius: 10px; padding: 10px 16px; max-width: min(560px, 92vw); display: none; }
+  #toast.show { display: block; }
+  #toast.error { border-color: #e0746a; }
+</style>
+
+<body data-game="hp1">
+<div id="launcher">
+  <div id="atmosphere" aria-hidden="true">
+    <!-- Philosopher's Stone: a castle on a hill at night, candles drifting under the ceiling -->
+    <div class="scene hp1"><svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice">
+      <defs><linearGradient id="s1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#120a10"/><stop offset=".55" stop-color="#3a1d14"/><stop offset="1" stop-color="#b8661f"/></linearGradient>
+        <radialGradient id="f1"><stop offset="0" stop-color="#ffd27a"/><stop offset="1" stop-color="#ffd27a" stop-opacity="0"/></radialGradient></defs>
+      <rect width="1600" height="900" fill="url(#s1)"/>
+      <g class="layer" style="--k:-6" fill="#fff" opacity=".7"><circle cx="220" cy="120" r="1.6"/><circle cx="470" cy="70" r="1.2"/><circle cx="760" cy="150" r="1.8"/><circle cx="1010" cy="60" r="1.3"/><circle cx="1330" cy="130" r="1.6"/><circle cx="1500" cy="70" r="1.2"/><circle cx="90" cy="260" r="1.2"/><circle cx="640" cy="250" r="1.3"/></g>
+      <g class="layer" style="--k:-14" fill="#170c0b">
+        <rect x="940" y="440" width="520" height="300"/>
+        <rect x="920" y="330" width="56" height="410"/><polygon points="910,330 948,230 986,330"/>
+        <rect x="1060" y="270" width="64" height="470"/><polygon points="1050,270 1092,160 1134,270"/>
+        <rect x="1200" y="350" width="54" height="390"/><polygon points="1190,350 1227,262 1264,350"/>
+        <rect x="1330" y="300" width="70" height="440"/><polygon points="1320,300 1365,190 1410,300"/>
+        <rect x="1440" y="400" width="46" height="340"/><polygon points="1432,400 1463,330 1494,400"/>
+        <g fill="#ffcf6b"><rect class="win" x="936" y="380" width="9" height="16"/><rect class="win" style="--o:1s" x="950" y="440" width="9" height="16"/><rect class="win" style="--o:2s" x="1076" y="320" width="9" height="16"/><rect class="win" style="--o:.5s" x="1094" y="400" width="9" height="16"/><rect class="win" style="--o:3s" x="1214" y="400" width="9" height="16"/><rect class="win" style="--o:1.5s" x="1344" y="350" width="9" height="16"/><rect class="win" style="--o:2.5s" x="1360" y="430" width="9" height="16"/><rect class="win" x="1150" y="500" width="9" height="16"/><rect class="win" style="--o:4s" x="1290" y="520" width="9" height="16"/><rect class="win" style="--o:.8s" x="1010" y="520" width="9" height="16"/></g>
+      </g>
+      <g class="layer" style="--k:-26"><path d="M0 900 V740 Q300 650 700 735 T1600 720 V900Z" fill="#0d0706"/></g>
+      <g class="layer" style="--k:-38">
+        <g class="candle" style="--d:7s;--o:0s"><circle cx="560" cy="170" r="34" fill="url(#f1)" opacity=".6"/><rect x="556" y="176" width="8" height="34" fill="#f4e7c8"/><ellipse class="flame" cx="560" cy="168" rx="4.5" ry="10" fill="#ffd27a"/></g>
+        <g class="candle" style="--d:9s;--o:-2s"><circle cx="760" cy="250" r="30" fill="url(#f1)" opacity=".6"/><rect x="756" y="256" width="8" height="30" fill="#f4e7c8"/><ellipse class="flame" cx="760" cy="248" rx="4.5" ry="10" fill="#ffd27a"/></g>
+        <g class="candle" style="--d:8s;--o:-4s"><circle cx="410" cy="300" r="28" fill="url(#f1)" opacity=".55"/><rect x="406" y="306" width="8" height="28" fill="#f4e7c8"/><ellipse class="flame" cx="410" cy="298" rx="4.5" ry="10" fill="#ffd27a"/></g>
+        <g class="candle" style="--d:10s;--o:-1s"><circle cx="880" cy="140" r="26" fill="url(#f1)" opacity=".5"/><rect x="876" y="146" width="8" height="28" fill="#f4e7c8"/><ellipse class="flame" cx="880" cy="138" rx="4.5" ry="10" fill="#ffd27a"/></g>
+        <g class="candle" style="--d:6s;--o:-3s"><circle cx="1180" cy="120" r="30" fill="url(#f1)" opacity=".55"/><rect x="1176" y="126" width="8" height="30" fill="#f4e7c8"/><ellipse class="flame" cx="1180" cy="118" rx="4.5" ry="10" fill="#ffd27a"/></g>
+        <g class="candle" style="--d:11s;--o:-5s"><circle cx="1480" cy="210" r="26" fill="url(#f1)" opacity=".5"/><rect x="1476" y="216" width="8" height="26" fill="#f4e7c8"/><ellipse class="flame" cx="1480" cy="208" rx="4.5" ry="10" fill="#ffd27a"/></g>
+        <g class="candle" style="--d:8.5s;--o:-6s"><circle cx="250" cy="200" r="24" fill="url(#f1)" opacity=".45"/><rect x="246" y="206" width="8" height="24" fill="#f4e7c8"/><ellipse class="flame" cx="250" cy="198" rx="4.5" ry="10" fill="#ffd27a"/></g>
+      </g></svg></div>
+
+    <!-- Chamber of Secrets: stone pillars over green water, a serpent coiling down the middle -->
+    <div class="scene hp2"><svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice">
+      <defs><linearGradient id="s2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#04100d"/><stop offset=".6" stop-color="#0d2b25"/><stop offset="1" stop-color="#1c5a48"/></linearGradient>
+        <linearGradient id="p2" x1="0" x2="1"><stop offset="0" stop-color="#0a1a16"/><stop offset=".5" stop-color="#19382f"/><stop offset="1" stop-color="#08140f"/></linearGradient>
+        <radialGradient id="e2"><stop offset="0" stop-color="#9dffd0"/><stop offset="1" stop-color="#9dffd0" stop-opacity="0"/></radialGradient>
+        <filter id="b2"><feGaussianBlur stdDeviation="22"/></filter></defs>
+      <rect width="1600" height="900" fill="url(#s2)"/>
+      <g class="layer" style="--k:-8"><ellipse cx="900" cy="420" rx="520" ry="150" fill="#2c8a6a" opacity=".28" filter="url(#b2)"/></g>
+      <g class="layer" style="--k:-16" fill="url(#p2)">
+        <rect x="640" y="0" width="34" height="640"/><rect x="760" y="0" width="30" height="650"/><rect x="1180" y="0" width="34" height="640"/><rect x="1070" y="0" width="30" height="650"/>
+        <rect x="560" y="0" width="52" height="700"/><rect x="1260" y="0" width="52" height="700"/>
+      </g>
+      <g class="layer" style="--k:-30">
+        <path d="M900 -30 C 700 150, 1100 250, 880 430 S 760 640, 900 770" fill="none" stroke="#2b7a60" stroke-width="96" stroke-linecap="round" opacity=".5"/>
+        <path d="M900 -30 C 700 150, 1100 250, 880 430 S 760 640, 900 770" fill="none" stroke="#06100d" stroke-width="86" stroke-linecap="round"/>
+        <path d="M900 -30 C 700 150, 1100 250, 880 430 S 760 640, 900 770" fill="none" stroke="#2f8a69" stroke-width="78" stroke-dasharray="2 13" opacity=".2"/>
+        <ellipse cx="925" cy="790" rx="64" ry="38" fill="#08140f"/>
+        <circle cx="905" cy="784" r="26" fill="url(#e2)" opacity=".7"/><circle cx="948" cy="784" r="26" fill="url(#e2)" opacity=".7"/>
+        <circle cx="905" cy="784" r="6" fill="#baffdf"/><circle cx="948" cy="784" r="6" fill="#baffdf"/>
+      </g>
+      <g class="layer" style="--k:-44"><rect y="810" width="1600" height="90" fill="#071612"/><ellipse cx="800" cy="850" rx="620" ry="14" fill="#2f8a69" opacity=".35"/><ellipse cx="1100" cy="880" rx="420" ry="9" fill="#2f8a69" opacity=".25"/></g>
+    </svg></div>
+
+    <!-- Prisoner of Azkaban: a clock tower on a cliff under a large moon -->
+    <div class="scene hp3"><svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice">
+      <defs><linearGradient id="s3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#070921"/><stop offset=".7" stop-color="#1b2150"/><stop offset="1" stop-color="#3a3f7a"/></linearGradient>
+        <radialGradient id="m3"><stop offset="0" stop-color="#f4f6ff"/><stop offset=".6" stop-color="#c9d3f6"/><stop offset="1" stop-color="#9eaee6"/></radialGradient>
+        <radialGradient id="h3"><stop offset="0" stop-color="#b8c6ff" stop-opacity=".5"/><stop offset="1" stop-color="#b8c6ff" stop-opacity="0"/></radialGradient></defs>
+      <rect width="1600" height="900" fill="url(#s3)"/>
+      <g class="layer" style="--k:-6"><circle cx="1150" cy="270" r="360" fill="url(#h3)"/><circle cx="1150" cy="270" r="150" fill="url(#m3)"/>
+        <g fill="#8794d4" opacity=".35"><circle cx="1110" cy="240" r="22"/><circle cx="1190" cy="300" r="30"/><circle cx="1160" cy="210" r="12"/></g></g>
+      <g class="layer" style="--k:-12" fill="#10133a" opacity=".85"><ellipse cx="900" cy="330" rx="420" ry="26"/><ellipse cx="1350" cy="430" rx="300" ry="20"/><ellipse cx="520" cy="250" rx="300" ry="18"/></g>
+      <g class="layer" style="--k:-18" fill="none" stroke="#050616" stroke-width="3.5" stroke-linecap="round"><path d="M1010 170 q14 -14 28 0 q14 -14 28 0"/><path d="M1260 130 q10 -10 20 0 q10 -10 20 0"/><path d="M1060 112 q8 -8 16 0 q8 -8 16 0"/></g>
+      <g class="layer" style="--k:-26" fill="#06071a"><g transform="translate(640 20)">
+        <path d="M120 900 V690 Q220 640 330 664 L420 600 L560 640 L690 600 V900Z"/>
+        <rect x="372" y="360" width="116" height="300"/><polygon points="360,360 430,210 500,360"/>
+        <rect x="402" y="300" width="56" height="70"/><polygon points="396,300 430,236 464,300"/>
+        <circle cx="430" cy="440" r="36" fill="#cfd6ee" stroke="#06071a" stroke-width="5"/>
+        <path d="M430 440 V418 M430 440 L446 448" stroke="#06071a" stroke-width="4" stroke-linecap="round" fill="none"/>
+        <rect x="350" y="560" width="160" height="110"/><polygon points="340,560 430,500 520,560"/>
+      </g></g>
+      <g class="layer" style="--k:-40"><path d="M0 900 V790 Q420 730 840 800 T1600 770 V900Z" fill="#03040f"/></g>
+    </svg></div>
+  </div>
+
+  <div class="shell">
+    <header class="top"><div class="brand">Flipendo</div>
+      <nav><button class="link" id="openOptions">Options</button><button class="link" id="openControls">Controls</button></nav></header>
+    <aside class="games" aria-label="Games">
+      <button class="game" data-game="hp1" aria-pressed="true"><span class="dot"></span><span><b>Philosopher's Stone</b><i>2001</i></span></button>
+      <button class="game" data-game="hp2" aria-pressed="false"><span class="dot"></span><span><b>Chamber of Secrets</b><i>2002</i></span></button>
+      <button class="game" data-game="hp3" aria-pressed="false"><span class="dot"></span><span><b>Prisoner of Azkaban</b><i>2004</i></span></button>
+    </aside>
+    <main class="stage">
+      <h1 id="title"></h1>
+      <p class="lede" id="lede"></p>
+      <div class="status" id="status"></div>
+      <div class="actions"><button class="play" id="play">Play</button><button class="ghost" id="choose">Choose game folder</button><button class="ghost" id="chooseZip">Choose a zip file</button><button class="ghost" id="dev" hidden>Use dev server files</button></div>
+      <p class="files" id="files"></p>
+    </main>
+    <footer class="foot"><span>A fan project: you need your own copy of each game. Files you choose stay in this browser; nothing is uploaded.</span><span id="browserNote"></span></footer>
+  </div>
+</div>
+
+<div id="loading"><h2 id="loadTitle"></h2><div class="bar"><i id="loadBar"></i></div><p id="loadText">Reading the game folder…</p></div>
+<div id="game" class="fit"><canvas id="canvas" tabindex="-1"></canvas></div>
+<div id="fps"></div>
+<button id="gear" title="Options (F9)" aria-label="Options">⚙</button>
+<div id="touch" aria-hidden="true">
+  <div class="zone" id="stickZone"></div><div class="zone" id="lookZone"></div><div id="stick"><i id="knob"></i></div>
+  <button class="btn small" id="btnMenu" data-key="Escape">Menu</button><button class="btn small" id="btnMap" data-key="Tab">Map</button><button class="btn small" id="btnSkip" data-key="Enter">Skip</button>
+  <button class="btn" id="btnPotion" data-key="KeyQ">Potion</button><button class="btn" id="btnUse" data-key="KeyE">Use</button><button class="btn" id="btnJump" data-mouse="2">Jump</button><button class="btn" id="btnCast" data-mouse="0">Cast</button>
+</div>
+<div id="rotate">Turn your phone sideways to play.</div>
+<div id="toast" role="status"></div>
+<input id="folderInput" type="file" webkitdirectory multiple hidden><input id="zipInput" type="file" accept=".zip,application/zip,application/x-zip-compressed" hidden>
+
+<div id="panel"><div id="card" role="dialog" aria-label="Options">
+  <h2 id="panelTitle">Options</h2>
+  <div class="row"><label for="fpsLimit">Max FPS</label><div class="ctl"><input id="fpsLimit" type="range" min="30" max="100" step="5"><span class="val" id="fpsVal"></span></div></div>
+  <div class="note" id="fpsNote"></div>
+  <div class="row"><label for="showFps">Show FPS</label><div class="ctl"><input id="showFps" type="checkbox"></div></div>
+  <div class="row"><label for="lang">Language</label><div class="ctl"><select id="lang"><option value="usa">English</option><option value="int">English (int)</option><option value="rus">Русский</option></select></div></div>
+  <div class="note" id="langNote"></div>
+  <div class="row"><label for="touchMode">Touch controls</label><div class="ctl"><select id="touchMode"><option value="auto">Automatic</option><option value="on">Always on</option><option value="off">Off</option></select></div></div>
+  <div class="row"><label>Screen</label><div class="ctl"><button id="full">Fullscreen</button></div></div>
+  <div class="row" id="storageRow"><label>Game folders</label><div class="ctl"><button id="forgetAll">Forget all</button></div></div>
+  <h3>Controls</h3>
+  <dl class="keys">
+    <dt>Move</dt><dd><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> or arrows</dd>
+    <dt>Look</dt><dd>mouse (click the game once to capture it)</dd>
+    <dt>Cast a spell</dt><dd>left mouse or <kbd>Alt</kbd></dd>
+    <dt>Jump</dt><dd>right mouse or <kbd>Ctrl</kbd></dd>
+    <dt>Drink a potion</dt><dd><kbd>Space</kbd> or <kbd>Q</kbd></dd>
+    <dt>Map</dt><dd><kbd>Tab</kbd></dd>
+    <dt>Skip a cutscene</dt><dd><kbd>Enter</kbd></dd>
+    <dt>Game menu</dt><dd><kbd>Esc</kbd></dd>
+    <dt>These options</dt><dd><kbd>F9</kbd></dd>
+  </dl>
+  <div class="panelfoot"><button class="panelbtn" id="toLauncher" hidden>Back to launcher</button><button class="panelbtn primary" id="closePanel">Close</button></div>
+</div></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const toast = (t, error) => { const e = $('toast'); e.textContent = t; e.className = 'show' + (error ? ' error' : ''); clearTimeout(toast.t); toast.t = setTimeout(() => e.className = '', error ? 9000 : 4000); };
+window.onerror = (m) => toast('Error: ' + m, true);
+
+// ===================== games =====================
+// hp1/hp2 run on Flipendo's engine (SurrealEngine) compiled to WebAssembly (flipendo.js); hp3 has its own engine (r3paro, Rust), hp3web.js,
+// which a site build may not carry (the page checks for hp3web.wasm)
+const ENGINE = { hp1: 'flipendo.js', hp2: 'flipendo.js', hp3: 'hp3web.js' };
+const GAMES = {
+  hp1: { title: ["Harry Potter and the", "Philosopher's Stone"], exe: 'system/hp.exe', size: 'about 300 MB',
+    lede: "Flipendo runs the 2001 PC game on its own engine: the menu, the storybook, the first year at Hogwarts. Saves are lost when you close the tab.",
+    status: ['Plays in the browser. Early: on the title screen the first click only wakes the menu, click again.', 'warn'], playable: true },
+  hp2: { title: ["Harry Potter and the", "Chamber of Secrets"], exe: 'system/game.exe', size: 'about 500 MB',
+    lede: "The 2002 PC game. A new game starts at Privet Drive with Dobby, and the in-game menu and cutscenes work. Sound is rough and saves are lost when you close the tab.",
+    status: ['Plays in the browser. Early.', ''], playable: true },
+  hp3: { title: ["Harry Potter and the", "Prisoner of Azkaban"], exe: 'system/', size: '',
+    lede: "This one has its own engine, written in Rust. It runs on PC and Android with the r3paro launcher; in the browser it is a first, heavy port: it wants a computer and a lot of memory.",
+    status: ['Early: the browser port of the Rust engine.', 'warn'], playable: false },
+};
+const SKIP_TOP = new Set(['support', 'help', 'save', 'saves', 'hp3-cache', 'logs', 'screenshots', 'system64']); // folders the engine does not need (and that would only use up memory)
+
+// ===================== settings (shared with the in-game options) =====================
+const KEY = 'flipendo.web.settings';
+const defaults = { fps: 100, showFps: true, lang: 'usa', game: 'hp2', touch: 'auto' };
+const settings = Object.assign({}, defaults, JSON.parse(localStorage.getItem(KEY) || '{}'));
+for (const k of ['fps', 'lang', 'game', 'touch']) if (params.has(k)) settings[k] = params.get(k);
+if (params.has('showFps')) settings.showFps = params.get('showFps') !== '0';
+settings.fps = Math.max(30, Math.min(100, Number(settings.fps) || 100));
+if (!GAMES[settings.game]) settings.game = 'hp2';
+if (params.has('nofit')) document.addEventListener('DOMContentLoaded', () => $('game').classList.remove('fit'));
+const save = () => localStorage.setItem(KEY, JSON.stringify(settings));
+let started = false;
+
+// ===================== remembered folders (File System Access API, kept in IndexedDB) =====================
+const idb = {
+  open: () => new Promise((res, rej) => { const r = indexedDB.open('flipendo', 1); r.onupgradeneeded = () => r.result.createObjectStore('handles'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }),
+  async run(mode, fn) { const db = await this.open(); return new Promise((res, rej) => { const t = db.transaction('handles', mode), q = fn(t.objectStore('handles')); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); }); },
+  get: function (k) { return this.run('readonly', (s) => s.get(k)).catch(() => undefined); },
+  set: function (k, v) { return this.run('readwrite', (s) => s.put(v, k)).catch(() => {}); },
+  del: function (k) { return this.run('readwrite', (s) => s.delete(k)).catch(() => {}); },
+};
+const canRemember = !!window.showDirectoryPicker;
+const sources = { hp1: null, hp2: null, hp3: null }; // what the player gave this visit: {kind:'handle'|'files'|'dev', ...}
+const devLists = {};                                    // the dev server's file list per game (web/serve.py --data hp1=<folder>), when there is one
+
+async function pickFolder() {
+  if (canRemember) {
+    try { const handle = await showDirectoryPicker({ mode: 'read' }); return { kind: 'handle', handle, name: handle.name }; }
+    catch (e) { if (e.name === 'AbortError') return null; throw e; }
+  }
+  return new Promise((res) => {
+    const input = $('folderInput'); input.value = '';
+    input.onchange = () => res(input.files.length ? { kind: 'files', files: input.files, name: input.files[0].webkitRelativePath.split('/')[0] } : null);
+    input.oncancel = () => res(null);
+    input.click();
+  });
+}
+
+async function pickZip() {
+  return new Promise((res) => {
+    const input = $('zipInput'); input.value = '';
+    input.onchange = () => res(input.files.length ? { kind: 'zip', file: input.files[0], name: input.files[0].name } : null);
+    input.oncancel = () => res(null);
+    input.click();
+  });
+}
+
+// A zip's files without reading it whole: the central directory at its end gives each entry's place; an entry is read (and inflated, with the
+// browser's own DecompressionStream) only when it is written into the engine's filesystem
+// Files in a game folder the engines never read and that would only fill the memory (a folder often holds a texture pack's zip, APKs, a launcher's
+// hidden folders, logs). Hidden folders and files (a leading dot) go too.
+const JUNK = /\.(zip|apk|7z|rar|iso|tar|gz|bz2|xz|bat|cmd|lnk|log|bak|tmp|dmp|pdb|ps1)$/i;
+const isJunk = (path) => JUNK.test(path) || path.split('/').some((part) => part.startsWith('.') && part !== '.');
+
+async function listZip(file) {
+  const size = file.size, tailLen = Math.min(size, 65557 + 22);
+  const tail = new DataView(await file.slice(size - tailLen).arrayBuffer());
+  let e = -1;
+  for (let i = tailLen - 22; i >= 0; i--) if (tail.getUint32(i, true) === 0x06054b50) { e = i; break; }
+  if (e < 0) throw new Error('that is not a zip file');
+  let count = tail.getUint16(e + 10, true), cdSize = tail.getUint32(e + 12, true), cdOff = tail.getUint32(e + 16, true);
+  if (count === 0xFFFF || cdOff === 0xFFFFFFFF) { // zip64: the real numbers are in the zip64 end record, found through its locator just before
+    const loc = new DataView(await file.slice(size - tailLen + e - 20, size - tailLen + e).arrayBuffer());
+    if (loc.getUint32(0, true) !== 0x07064b50) throw new Error('unreadable zip64 directory');
+    const rec = new DataView(await file.slice(Number(loc.getBigUint64(8, true)), Number(loc.getBigUint64(8, true)) + 56).arrayBuffer());
+    count = Number(rec.getBigUint64(32, true)); cdSize = Number(rec.getBigUint64(40, true)); cdOff = Number(rec.getBigUint64(48, true));
+  }
+  const cd = new DataView(await file.slice(cdOff, cdOff + cdSize).arrayBuffer()), bytes = new Uint8Array(cd.buffer);
+  const out = [], utf8 = new TextDecoder('utf-8');
+  for (let p = 0, n = 0; n < count && p + 46 <= cd.byteLength; n++) {
+    if (cd.getUint32(p, true) !== 0x02014b50) break;
+    const flags = cd.getUint16(p + 8, true), method = cd.getUint16(p + 10, true);
+    let comp = cd.getUint32(p + 20, true), plain = cd.getUint32(p + 24, true), local = cd.getUint32(p + 42, true);
+    const nameLen = cd.getUint16(p + 28, true), extraLen = cd.getUint16(p + 30, true), commentLen = cd.getUint16(p + 32, true);
+    const name = utf8.decode(bytes.subarray(p + 46, p + 46 + nameLen)).replace(/\\/g, '/');
+    for (let x = p + 46 + nameLen, end = x + extraLen; x + 4 <= end;) { // the zip64 extra field carries the sizes and offset that did not fit
+      const id = cd.getUint16(x, true), len = cd.getUint16(x + 2, true);
+      if (id === 1) { let y = x + 4; if (plain === 0xFFFFFFFF) { plain = Number(cd.getBigUint64(y, true)); y += 8; } if (comp === 0xFFFFFFFF) { comp = Number(cd.getBigUint64(y, true)); y += 8; } if (local === 0xFFFFFFFF) local = Number(cd.getBigUint64(y, true)); }
+      x += 4 + len;
+    }
+    p += 46 + nameLen + extraLen + commentLen;
+    if (name.endsWith('/') || name.startsWith('__MACOSX/') || isJunk(name)) continue;
+    // (a problem with one entry only matters if the game needs that file)
+    const problem = (flags & 1) ? 'it is password protected' : (method !== 0 && method !== 8) ? 'it is compressed with method ' + method + ' (Deflate64 or LZMA, as 7-Zip or WinRAR can make it): zip it again with plain Deflate' : '';
+    out.push({ path: name, size: plain, get: async () => {
+      if (problem) throw new Error('"' + name + '" cannot be read from the zip: ' + problem);
+      const head = new DataView(await file.slice(local, local + 30).arrayBuffer());
+      const start = local + 30 + head.getUint16(26, true) + head.getUint16(28, true);
+      const blob = file.slice(start, start + comp);
+      if (method === 0) return new Uint8Array(await blob.arrayBuffer());
+      return new Uint8Array(await new Response(blob.stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+    } });
+  }
+  return out;
+}
+
+// Every file of a source as {path, size, get()}; top-level folders in SKIP_TOP are left out
+async function listFiles(src) {
+  return (await listFilesAll(src)).filter((f) => !isJunk(f.path));
+}
+async function listFilesAll(src) {
+  const out = [];
+  if (src.kind === 'zip') return listZip(src.file);
+  if (src.kind === 'dev') return devLists[src.game].filter(([p]) => !SKIP_TOP.has(p.split('/')[0].toLowerCase())).map(([path, size]) => ({ path, size, get: async () => new Uint8Array(await (await fetch('/data/' + src.game + '/' + path.split('/').map(encodeURIComponent).join('/'))).arrayBuffer()) }));
+  if (src.kind === 'files') {
+    for (const f of src.files) {
+      const path = f.webkitRelativePath.split('/').slice(1).join('/');
+      if (!SKIP_TOP.has(path.split('/')[0].toLowerCase())) out.push({ path, size: f.size, get: async () => new Uint8Array(await f.arrayBuffer()) });
+    }
+    return out;
+  }
+  async function walk(dir, prefix) {
+    for await (const [name, h] of dir.entries()) {
+      if (h.kind === 'directory') { if (prefix || !SKIP_TOP.has(name.toLowerCase())) await walk(h, prefix + name + '/'); }
+      else { const file = await h.getFile(); out.push({ path: prefix + name, size: file.size, get: async () => new Uint8Array(await (await h.getFile()).arrayBuffer()) }); }
+    }
+  }
+  await walk(src.handle, '');
+  return out;
+}
+
+// Which game a folder is, and the folder prefix to strip when the player picked the parent of the game folder
+function identify(list) {
+  const lower = list.map((f) => f.path.toLowerCase());
+  const find = (suffix) => lower.findIndex((p) => p === suffix || p.endsWith('/' + suffix));
+  for (const [id, exe] of [['hp2', 'system/game.exe'], ['hp1', 'system/hp.exe']]) {
+    const i = find(exe);
+    if (i >= 0) return { game: id, strip: list[i].path.length - exe.length };
+  }
+  { const i = find('system/core.u'); if (i >= 0 && find('system/engine.u') >= 0 && lower.some((p) => /(^|\/)system\/(xinterface|hp3)/.test(p))) return { game: 'hp3', strip: list[i].path.length - 'system/core.u'.length }; }
+  return null;
+}
+
+// ===================== the launcher =====================
+const sel = { game: settings.game };
+function renderGame() {
+  const id = sel.game, g = GAMES[id], src = sources[id];
+  document.body.dataset.game = id;
+  document.querySelectorAll('.game').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.game === id)));
+  $('title').innerHTML = '<small>' + g.title[0] + '</small>' + g.title[1];
+  $('lede').textContent = g.lede;
+  const st = $('status'); st.textContent = g.status[0]; st.className = 'status ' + g.status[1];
+  const play = $('play'); play.disabled = !g.playable; play.textContent = g.playable ? 'Play' : 'Not in the browser yet';
+  $('choose').hidden = !g.playable || (isTouchDevice && !canRemember); $('chooseZip').hidden = !g.playable; $('dev').hidden = !(g.playable && devLists[id]);
+  const f = $('files');
+  if (!g.playable) f.textContent = '';
+  else if (src) f.innerHTML = '<b>Game folder:</b> ' + escapeHtml(src.name) + (src.kind === 'dev' ? ' (dev server)' : '') + '<button class="forget" id="forget">Forget</button>';
+  else if (storedNames[id]) f.innerHTML = '<b>Game folder:</b> ' + escapeHtml(storedNames[id]) + ', remembered. The browser asks once per visit before reading it.<button class="forget" id="forget">Forget</button>';
+  else f.textContent = 'No game folder yet. Play asks for the folder you installed the game to, or a zip of it (' + g.size + ' are read into memory).';
+  const fg = $('forget'); if (fg) fg.onclick = () => forgetGame(id);
+  document.querySelectorAll('.game').forEach((b) => { const d = b.querySelector('.dot'), k = b.dataset.game; d.className = 'dot' + (!GAMES[k].playable ? ' off' : (sources[k] || storedNames[k]) ? ' ready' : ''); });
+  settings.game = id; save();
+}
+const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const storedNames = {}; // names of the remembered folders, by game
+
+document.querySelectorAll('.game').forEach((b) => b.onclick = () => { sel.game = b.dataset.game; renderGame(); });
+
+async function forgetGame(id) { sources[id] = null; delete storedNames[id]; await idb.del('game:' + id); renderGame(); }
+$('forgetAll').onclick = async () => { for (const id of Object.keys(GAMES)) await forgetGame(id); toast('Forgot the remembered game folders.'); };
+
+const isTouchDevice = matchMedia('(pointer: coarse)').matches;
+async function chooseFor(id, how) {
+  const src = how === 'zip' || (!how && !canRemember && isTouchDevice) ? await pickZip() : await pickFolder();
+  if (!src) return null;
+  toast(src.kind === 'zip' ? 'Reading the zip…' : 'Reading the folder…');
+  const list = await listFiles(src);
+  const found = identify(list);
+  if (!found) {
+    // say what was seen: the usual slips are a folder one level too deep or too high, or a different game
+    const tops = [...new Set(list.map((f) => f.path.split('/')[0]))].slice(0, 8).join(', ');
+    console.log('[page] not recognised; the top of the file list: ' + tops + ' (' + list.length + ' files)');
+    toast('That does not look like one of the games: the folder (or zip) should hold the System folder with the game files (names in any case) next to Maps and Textures. It holds: ' + (tops || 'nothing') + '.', true); return null;
+  }
+  if (found.game !== id) { sel.game = found.game; renderGame(); toast('That is the ' + GAMES[found.game].title[1] + ' folder; switched to it.'); id = found.game; }
+  if (!GAMES[id].playable) { toast('Found it, but the ' + GAMES[id].title[1] + ' has no browser version yet.', true); return null; }
+  sources[id] = src; sources[id].list = list; sources[id].strip = found.strip;
+  if (src.kind === 'handle') { await idb.set('game:' + id, src.handle); storedNames[id] = src.name; }
+  renderGame();
+  return id;
+}
+$('choose').onclick = async () => { try { await chooseFor(sel.game, 'folder'); } catch (e) { toast('Could not read the folder: ' + e.message, true); } };
+$('chooseZip').onclick = async () => { try { await chooseFor(sel.game, 'zip'); } catch (e) { toast('Could not read the zip: ' + e.message, true); } };
+$('dev').onclick = async () => { sources[sel.game] = { kind: 'dev', game: sel.game, name: 'dev server' }; renderGame(); play(sel.game); };
+$('play').onclick = () => play(sel.game);
+
+async function play(id) {
+  try {
+    let src = sources[id];
+    if (!src && storedNames[id]) { // a remembered folder: ask the browser's permission now (this click is the gesture it needs)
+      const handle = await idb.get('game:' + id);
+      if (handle && (await handle.requestPermission({ mode: 'read' })) === 'granted') { src = sources[id] = { kind: 'handle', handle, name: handle.name }; }
+      else { await forgetGame(id); }
+    }
+    if (!src) { id = await chooseFor(id); if (!id) return; src = sources[id]; }
+    await startGame(id, src);
+  } catch (e) { hideLoading(); started = false; document.body.classList.remove('playing'); toast('Could not start: ' + e.message, true); console.error(e); }
+}
+
+// ===================== loading and starting the engine =====================
+// The engine can't be started twice in one page: whatever ends a game (a failure, the game's own Exit) reloads the launcher, with the reason
+function backToLauncher(message) {
+  if (params.has('noreload')) { toast(message || 'The game ended.', true); console.log('[page] ' + message); return; } // debugging: keep the page (and the engine's log in /game/flipendo.log)
+  if (message) sessionStorage.setItem('flipendo.notice', message); location.reload();
+}
+function showLoading(id) { $('loadTitle').textContent = GAMES[id].title[1]; $('loadBar').style.width = '0'; $('loadText').textContent = 'Reading the game folder…'; $('loading').classList.add('show'); }
+function hideLoading() { $('loading').classList.remove('show'); }
+
+async function startGame(id, src) {
+  if (touch.isOn()) { try { await document.documentElement.requestFullscreen(); } catch (e) {} try { await screen.orientation.lock('landscape'); } catch (e) {} } // a phone plays full screen and sideways
+  showLoading(id);
+  const list = src.list || (src.list = await listFiles(src));
+  if (src.strip === undefined) { const f = identify(list); src.strip = f ? f.strip : 0; }
+  await new Promise((r) => setTimeout(r, 30));
+  const keep = list.filter((f) => !SKIP_TOP.has(f.path.slice(src.strip).split('/')[0].toLowerCase()));
+  list.length = 0; list.push(...keep);
+  const total = list.reduce((a, f) => a + f.size, 0);
+  window.Module = {
+    canvas: $('canvas'), print: (t) => console.log('[game]', t), printErr: (t) => console.log('[game!]', t), arguments: id === 'hp3' ? ['/game', ...(params.get('map') ? [params.get('map')] : [])] : [],
+    preRun: [function () {
+      Module.addRunDependency('game-files');
+      writeFiles(list, src.strip, total, id).then(() => { prepareRun(id); Module.removeRunDependency('game-files'); $('loadText').textContent = 'Starting the engine…'; })
+        .catch((e) => backToLauncher('Could not load the game files: ' + e.message));
+    }],
+    // The Rust build still carries web-sys/wasm-bindgen imports of wgpu's browser backends, which Emscripten never calls: they get stubs that say so
+    ...(id === 'hp3' ? { instantiateWasm(imports, done) {
+      WebAssembly.compileStreaming(fetch('hp3web.wasm')).then((module) => {
+        for (const m of new Set(WebAssembly.Module.imports(module).map((i) => i.module))) {
+          if (m === 'env' || m.startsWith('wasi')) continue;
+          imports[m] = new Proxy({}, { get: (t, name) => () => { throw new Error('unexpected call into ' + m + '.' + String(name)); } });
+        }
+        return WebAssembly.instantiate(module, imports).then((instance) => done(instance, module));
+      }).catch((e) => backToLauncher('Could not start the engine: ' + e.message));
+      return {};
+    } } : {}),
+    onAbort: (what) => backToLauncher('The engine stopped: ' + what),
+    onExit: (code) => backToLauncher(code ? 'The game ended with an error (code ' + code + ').' : ''), // the game's own Exit
+  };
+  if (id === 'hp3') { $('btnUse').dataset.key = 'Enter'; $('btnPotion').style.display = 'none'; $('btnMap').style.display = 'none'; } // HP3 uses Enter to use; it has no potion or map key
+  started = true; document.body.classList.add('playing');
+  const s = document.createElement('script'); s.src = ENGINE[id]; document.body.appendChild(s);
+}
+
+// The engines look for their folders and the game's exe by exact name (the in-memory file system is case sensitive), while installs come with any case
+// (a zip made on Linux or macOS, a folder copied by hand): the well-known names are written the way the engines spell them.
+const CANON_DIRS = Object.fromEntries(['System', 'Maps', 'Textures', 'Sounds', 'Music', 'Help', 'Save', 'Saves', 'Animations', 'StaticMeshes', 'Meshes', 'Web', 'Logs'].map((n) => [n.toLowerCase(), n]));
+const CANON_SYSTEM = Object.fromEntries(['HP.exe', 'Game.exe', 'Default.ini', 'User.ini'].map((n) => [n.toLowerCase(), n]));
+function canonicalPath(path) {
+  const parts = path.split('/');
+  if (CANON_DIRS[parts[0].toLowerCase()]) parts[0] = CANON_DIRS[parts[0].toLowerCase()];
+  if (parts[0] === 'System' && parts.length === 2 && CANON_SYSTEM[parts[1].toLowerCase()]) parts[1] = CANON_SYSTEM[parts[1].toLowerCase()];
+  return parts.join('/');
+}
+
+async function writeFiles(list, strip, total, id) {
+  const FS = Module.FS; FS.mkdir('/game'); FS.mkdir('/fonts');
+  let done = 0, last = 0;
+  const made = new Set(['/game']);
+  for (const f of list) {
+    const path = canonicalPath(f.path.slice(strip));
+    if (!path) continue;
+    const parts = path.split('/'); let cur = '/game';
+    for (const d of parts.slice(0, -1)) { cur += '/' + d; if (!made.has(cur)) { made.add(cur); try { FS.mkdir(cur); } catch (e) {} } }
+    FS.writeFile('/game/' + path, await f.get());
+    done += f.size;
+    if (performance.now() - last > 120) { last = performance.now(); $('loadBar').style.width = (100 * done / total).toFixed(1) + '%'; $('loadText').textContent = 'Loading ' + Math.round(100 * done / total) + '%: ' + path; await new Promise((r) => setTimeout(r)); }
+  }
+  $('loadBar').style.width = '100%';
+  if (id !== 'hp3') { const r = await fetch('SurrealEngine.pk3'); if (r.ok) FS.writeFile('/SurrealEngine.pk3', new Uint8Array(await r.arrayBuffer())); } // the engine's own resources (web/build.sh)
+  try { const f = await fetch('fonts/NotoSans-Regular.ttf'); if (f.ok) FS.writeFile('/fonts/NotoSans-Regular.ttf', new Uint8Array(await f.arrayBuffer())); } catch (e) {} // Latin and Cyrillic text (HP3's native fonts)
+}
+
+// What the engine reads at boot, from the settings
+function prepareRun(id) {
+  const FS = Module.FS;
+  if (id === 'hp2') {
+    // the texts' language, as the Android launcher does (SetupActivity.setHp2IniLanguage): a retail install's default.ini may say another
+    // language than the text files it has (the Russian edition says rus, its English texts are .usa)
+    for (const name of ['/game/system/default.ini', '/game/System/Default.ini']) {
+      let text; try { text = FS.readFile(name, { encoding: 'utf8' }); } catch (e) { continue; }
+      FS.writeFile(name, text.replace(/^Language=.*$/m, 'Language=' + settings.lang)); // ('.' stops before a CR, '$' matches there)
+    }
+    // HP2's front end in this port is the launcher (Android) or this page: the start choice the engine reads at boot (HP2GameState.cpp)
+    if (params.get('start') !== 'menu') FS.writeFile('/hp2_start.txt', (params.get('start') || 'new') + ' ' + (params.get('slot') || '0') + '\n');
+  }
+  if (id === 'hp3') {
+    // the Rust engine reads these as environment variables (load_web_env in apps/hp3/src/lib.rs); ?env=A=1,B=2 adds more for debugging
+    const env = ['HP3_FPS=' + settings.fps, ...(params.get('env') ? params.get('env').split(',') : [])];
+    FS.writeFile('/hp3.env', env.join('\n') + '\n');
+    return;
+  }
+  FS.writeFile('/fps.txt', settings.fps + '\n'); // the limit at boot (web_main.cpp); later changes go through flipendo_set_fps_limit
+}
+
+// the first scene frame: the launcher gives way to the game
+let frames = 0, firstFrame = false;
+(function () {
+  const P = WebGL2RenderingContext.prototype, f = P.clearBufferfv;
+  const frame = (n = 1) => { frames += n; if (!firstFrame) { firstFrame = true; $('game').classList.add('show'); $('launcher').style.display = 'none'; hideLoading(); } };
+  P.clearBufferfv = function (buffer) { if (buffer === 0x1800 && sel.game !== 'hp3') frame(); return f.apply(this, arguments); };
+  // (the Rust engine's GL backend draws into its own framebuffer and blits it to the screen: two blits a frame, measured against a known limit)
+  const blit = P.blitFramebuffer; P.blitFramebuffer = function () { if (sel.game === 'hp3') frame(0.5); return blit.apply(this, arguments); };
+  setInterval(() => { $('fps').textContent = settings.showFps && started ? Math.round(frames) + ' fps' : ''; frames = 0; }, 1000);
+})();
+
+// ===================== options panel =====================
+const IDLE_FPS = 15; // while the panel is open in a game it idles: a running scene keeps the page's one thread busy and the sliders then answer late
+function setEngineFps(fps) { if (started && window.Module && Module.ccall) { try { Module.ccall('flipendo_set_fps_limit', null, ['number'], [fps]); } catch (e) {} } }
+function openPanel(open, title) {
+  window.flipendoPanelOpen = open;
+  $('panel').classList.toggle('open', open);
+  $('panelTitle').textContent = title || (started ? 'Options' : 'Options');
+  $('toLauncher').hidden = !firstFrame; $('storageRow').hidden = firstFrame;
+  if (open && document.pointerLockElement) document.exitPointerLock();
+  if (firstFrame) { setEngineFps(open ? IDLE_FPS : settings.fps); $('fpsNote').textContent = open ? 'The game idles while this panel is open; the limit applies when you close it.' : ''; }
+}
+$('openOptions').onclick = () => openPanel(true); $('openControls').onclick = () => { openPanel(true); $('card').querySelector('.keys').scrollIntoView({ block: 'center' }); };
+$('gear').onclick = () => openPanel(!$('panel').classList.contains('open'));
+$('closePanel').onclick = () => openPanel(false);
+$('toLauncher').onclick = () => location.reload();
+$('panel').addEventListener('pointerdown', (e) => { if (e.target === $('panel')) openPanel(false); });
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'F9' && firstFrame) { e.preventDefault(); e.stopPropagation(); openPanel(!$('panel').classList.contains('open')); }
+  else if (e.key === 'Escape' && !firstFrame && $('panel').classList.contains('open')) openPanel(false);
+}, true);
+
+$('fpsLimit').value = settings.fps; $('fpsVal').textContent = settings.fps;
+$('fpsLimit').oninput = (e) => { settings.fps = Number(e.target.value); $('fpsVal').textContent = settings.fps; };
+$('fpsLimit').onchange = () => save();
+$('showFps').checked = settings.showFps; $('showFps').onchange = (e) => { settings.showFps = e.target.checked; save(); };
+$('lang').value = settings.lang; $('lang').onchange = (e) => { settings.lang = e.target.value; save(); $('langNote').textContent = started ? 'Takes effect the next time you start the game.' : ''; };
+$('full').onclick = () => { const d = document.documentElement; (document.fullscreenElement ? document.exitFullscreen() : d.requestFullscreen()).catch(() => {}); };
+
+// ===================== mouse look, pointer lock, sound =====================
+// Pointer lock (mouse look): the engine says when it wants the cursor locked (window.flipendoWantLock); the browser only grants it inside a
+// click or key press, and drops it on Esc or when the page loses focus, so every gesture takes it again while it is wanted
+window.flipendoTryLock = function () {
+  if (!window.flipendoWantLock || window.flipendoPanelOpen || document.pointerLockElement) return;
+  const c = $('canvas');
+  try { const p = c.requestPointerLock({ unadjustedMovement: true }); if (p && p.catch) p.catch(() => { try { const q = c.requestPointerLock(); if (q && q.catch) q.catch(() => {}); } catch (e) {} }); }
+  catch (e) { try { c.requestPointerLock(); } catch (e2) {} }
+};
+for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, () => window.flipendoTryLock(), true);
+// While the pointer is locked the page hands the movement to the engine itself (flipendo_raw_mouse), whole pixels at a time (SDL would add it up
+// into a position that leaves the window, and then stop delivering motion)
+let restX = 0, restY = 0;
+document.addEventListener('mousemove', (e) => {
+  if (!document.pointerLockElement || !window.flipendoWantLock || !window.Module || !Module._flipendo_raw_mouse) return;
+  restX += Math.max(-300, Math.min(300, e.movementX)); restY += Math.max(-300, Math.min(300, e.movementY));
+  const dx = Math.trunc(restX), dy = Math.trunc(restY);
+  if (dx || dy) { restX -= dx; restY -= dy; Module._flipendo_raw_mouse(dx, dy); }
+}, true);
+document.addEventListener('pointerlockchange', () => { restX = restY = 0; console.log('[page] pointer lock ' + (document.pointerLockElement ? 'on' : 'off')); });
+
+// Sound: the engine plays through Emscripten's OpenAL, which makes Web Audio contexts. Browsers (Firefox most strictly) start a context created
+// outside a click or key press suspended, so every gesture resumes the ones there are; everything goes through a limiter (OpenAL Soft's output
+// limiter is on in the engine on desktop, Emscripten's OpenAL has none).
+window.flipendoAudio = [];
+(function () {
+  const Orig = window.AudioContext || window.webkitAudioContext;
+  if (!Orig) return;
+  const Wrapped = function (...a) {
+    const c = new Orig(...a); window.flipendoAudio.push(c);
+    try {
+      const real = c.destination, input = c.createGain(), limiter = c.createDynamicsCompressor();
+      limiter.threshold.value = -2; limiter.knee.value = 0; limiter.ratio.value = 20; limiter.attack.value = 0.002; limiter.release.value = 0.12;
+      input.connect(limiter); limiter.connect(real);
+      if (params.get('audiotap') === '1') { // debug: what reaches the limiter (peak, samples at full scale, jumps between samples, silent stretches)
+        const st = window.flipendoAudioStats = { samples: 0, over: 0, jumps: 0, zeroRuns: 0, peak: 0 };
+        const tap = c.createScriptProcessor(2048, 2, 2); let prev = 0, zeros = 0;
+        input.connect(tap); tap.connect(real);
+        tap.onaudioprocess = (e) => { const x = e.inputBuffer.getChannelData(0); for (let i = 0; i < x.length; i++) { const v = x[i], a = Math.abs(v); st.samples++; if (a > st.peak) st.peak = a; if (a >= 1) st.over++; if (Math.abs(v - prev) > 0.5) st.jumps++; if (v === 0) { if (++zeros === 512) st.zeroRuns++; } else zeros = 0; prev = v; } };
+      }
+      Object.defineProperty(c, 'destination', { get: () => input });
+    } catch (e) { console.log('[page] audio limiter not set up: ' + e); }
+    return c;
+  };
+  Wrapped.prototype = Orig.prototype;
+  window.AudioContext = Wrapped; if (window.webkitAudioContext) window.webkitAudioContext = Wrapped;
+})();
+function resumeAudio() { for (const c of window.flipendoAudio) if (c.state !== 'running') c.resume().catch(() => {}); }
+for (const ev of ['pointerdown', 'keydown', 'touchend']) document.addEventListener(ev, resumeAudio, true);
+setInterval(resumeAudio, 2000);
+
+// yielding to the browser: the engine gives control back every frame (SDL's swap calls emscripten_sleep(0), a setTimeout 0). Browsers clamp a chain
+// of zero-delay timeouts to 4 ms, which alone caps the game near 100 fps; a MessageChannel message is the same kind of task without the clamp.
+(function () {
+  const native = window.setTimeout.bind(window), ch = new MessageChannel(), queue = [];
+  ch.port1.onmessage = () => { const f = queue.shift(); if (f) f(); };
+  window.setTimeout = function (fn, ms, ...rest) { if (ms || typeof fn !== 'function') return native(fn, ms, ...rest); queue.push(() => fn(...rest)); ch.port2.postMessage(0); return 0; };
+})();
+
+// ===================== touch controls =====================
+// Phones: a stick on the left (W A S D), the right side turns the view, buttons for the rest. The overlay speaks the engine's own inputs: it dispatches
+// the keys and mouse buttons the keyboard and mouse would, and the look movement goes straight to flipendo_raw_mouse. It shows only while the game
+// wants the mouse locked (play); in a menu a tap is a click (SDL turns touches into mouse events).
+const touch = (function () {
+  const root = $('touch'), stick = $('stick'), knob = $('knob'), canvas = $('canvas'), held = new Set();
+  const isOn = () => settings.touch === 'on' || (settings.touch === 'auto' && isTouchDevice);
+  const KEYS = { Escape: 'Escape', Tab: 'Tab', Enter: 'Enter', KeyQ: 'q', KeyE: 'e', KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd' };
+  function key(code, down) {
+    if (down === held.has(code)) return;
+    down ? held.add(code) : held.delete(code);
+    if (params.has('debuginput')) console.log('[touch] key ' + code + (down ? ' down' : ' up'));
+    window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code, key: KEYS[code] || code, bubbles: true, cancelable: true }));
+  }
+  function mouse(button, down) {
+    const id = 'mouse' + button;
+    if (down === held.has(id)) return;
+    down ? held.add(id) : held.delete(id);
+    if (params.has('debuginput')) console.log('[touch] mouse ' + button + (down ? ' down' : ' up'));
+    const r = canvas.getBoundingClientRect();
+    canvas.dispatchEvent(new MouseEvent(down ? 'mousedown' : 'mouseup', { button, buttons: down ? (button === 2 ? 2 : 1) : 0, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true, cancelable: true }));
+  }
+  const releaseAll = () => { for (const h of [...held]) { if (h.startsWith('mouse')) mouse(Number(h.slice(5)), false); else key(h, false); } stick.classList.remove('on'); knob.style.transform = ''; document.querySelectorAll('#touch .btn.down').forEach((b) => b.classList.remove('down')); };
+
+  // keep receiving a finger's events when it slides off the element (not every browser allows it, and the controls work without)
+  const capture = (e) => { try { e.target.setPointerCapture(e.pointerId); } catch (err) {} };
+
+  // the stick: floats to where the thumb lands
+  let stickId = null, ox = 0, oy = 0;
+  const R = 56;
+  $('stickZone').addEventListener('pointerdown', (e) => { if (params.has('debuginput')) console.log('[touch] stick down at ' + e.clientX + ',' + e.clientY); if (stickId !== null) return; stickId = e.pointerId; ox = e.clientX; oy = e.clientY; stick.style.left = ox + 'px'; stick.style.top = oy + 'px'; stick.classList.add('on'); capture(e); });
+  $('stickZone').addEventListener('pointermove', (e) => {
+    if (params.has('debuginput')) console.log('[touch] stick move ' + Math.round(e.clientX) + ',' + Math.round(e.clientY) + ' origin ' + ox + ',' + oy);
+    if (e.pointerId !== stickId) return;
+    let dx = (e.clientX - ox) / R, dy = (e.clientY - oy) / R; const len = Math.hypot(dx, dy); if (len > 1) { dx /= len; dy /= len; }
+    knob.style.transform = 'translate(' + dx * R * .7 + 'px,' + dy * R * .7 + 'px)';
+    key('KeyW', dy < -.35); key('KeyS', dy > .35); key('KeyA', dx < -.35); key('KeyD', dx > .35);
+  });
+  const stickEnd = (e) => { if (e.pointerId !== stickId) return; stickId = null; for (const c of ['KeyW', 'KeyA', 'KeyS', 'KeyD']) key(c, false); stick.classList.remove('on'); knob.style.transform = ''; };
+  $('stickZone').addEventListener('pointerup', stickEnd); $('stickZone').addEventListener('pointercancel', stickEnd);
+
+  // the look area: a drag turns the view
+  let lookId = null, lx = 0, ly = 0, restX = 0, restY = 0;
+  const SENS = 1.6;
+  $('lookZone').addEventListener('pointerdown', (e) => { if (lookId !== null) return; lookId = e.pointerId; lx = e.clientX; ly = e.clientY; capture(e); });
+  $('lookZone').addEventListener('pointermove', (e) => {
+    if (e.pointerId !== lookId || !window.Module || !Module._flipendo_raw_mouse) return;
+    restX += (e.clientX - lx) * SENS; restY += (e.clientY - ly) * SENS; lx = e.clientX; ly = e.clientY;
+    const dx = Math.trunc(restX), dy = Math.trunc(restY);
+    if (dx || dy) { restX -= dx; restY -= dy; Module._flipendo_raw_mouse(dx, dy); }
+  });
+  const lookEnd = (e) => { if (e.pointerId === lookId) lookId = null; };
+  $('lookZone').addEventListener('pointerup', lookEnd); $('lookZone').addEventListener('pointercancel', lookEnd);
+
+  // the buttons
+  if (params.has('debuginput')) document.addEventListener('pointerdown', (e) => console.log('[touch] pointerdown at ' + Math.round(e.clientX) + ',' + Math.round(e.clientY) + ' on ' + (e.target.id || e.target.tagName)), true);
+  document.querySelectorAll('#touch .btn').forEach((b) => {
+    const down = (e) => { if (params.has('debuginput')) console.log('[touch] button ' + b.id + ' down'); e.preventDefault(); b.classList.add('down'); if (b.dataset.key) key(b.dataset.key, true); else mouse(Number(b.dataset.mouse), true); capture(e); };
+    const up = () => { b.classList.remove('down'); if (b.dataset.key) key(b.dataset.key, false); else mouse(Number(b.dataset.mouse), false); };
+    b.addEventListener('pointerdown', down); b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
+  });
+
+  // shown in play, hidden (and everything let go) in menus, the options panel and before the game's first frame
+  let active = false;
+  setInterval(() => {
+    const want = isOn() && firstFrame && !window.flipendoPanelOpen && !!window.flipendoWantLock;
+    if (want !== active) { active = want; root.classList.toggle('active', active); if (!active) releaseAll(); }
+    document.body.classList.toggle('portrait-touch', isOn() && innerHeight > innerWidth);
+  }, 150);
+  return { isOn };
+})();
+$('touchMode').value = settings.touch; $('touchMode').onchange = (e) => { settings.touch = e.target.value; save(); };
+
+// ===================== parallax and start-up =====================
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  addEventListener('pointermove', (e) => { if (started) return; const r = document.documentElement; r.style.setProperty('--mx', (e.clientX / innerWidth - .5) * 2); r.style.setProperty('--my', (e.clientY / innerHeight - .5) * 2); });
+}
+$('browserNote').textContent = canRemember ? 'This browser can remember a game folder.' : 'This browser cannot remember a game folder: you pick it each visit.';
+
+(async function init() {
+  // folders remembered from an earlier visit
+  for (const id of Object.keys(GAMES)) { const h = await idb.get('game:' + id); if (h) storedNames[id] = h.name; }
+  // the Rust engine of the Prisoner of Azkaban is a separate build: a site that does not carry it keeps the game switched off
+  try { const r = await fetch('hp3web.wasm', { method: 'HEAD' }); if (r.ok && !(r.headers.get('content-type') || '').includes('text/html')) { GAMES.hp3.playable = true; } } catch (e) {}
+  // the dev server (web/serve.py --data <game folder>) offers its folder without a picker
+  for (const id of Object.keys(GAMES)) {
+    try { const r = await fetch('/data/' + id + '/_files.json'); if (r.ok) devLists[id] = await r.json(); } catch (e) {}
+  }
+  renderGame();
+  const notice = sessionStorage.getItem('flipendo.notice');
+  if (notice) { sessionStorage.removeItem('flipendo.notice'); toast(notice, true); }
+  if (params.get('autoplay') === '1' && devLists[sel.game]) { sources[sel.game] = { kind: 'dev', game: sel.game, name: 'dev server' }; play(sel.game); }
+})();
+</script>

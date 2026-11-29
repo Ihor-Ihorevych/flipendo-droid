@@ -18,6 +18,10 @@ extern std::atomic<bool> g_cutsceneActive; // a cutscene holds Harry (android_ma
 #include <Windows.h>
 #endif
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+
 // Frame limit (on by default at 60 fps; --fps=<n> for another limit, --fps=0 or --vanilla for none). The original was
 // played at 60 Hz or less, and some of its per-frame movement breaks at high frame rates (docs/re/hp1/original_bugs.md):
 // baseChar.CutMovingTo slides a walking NPC back down a slope by a fixed amount each frame, so above ~110 fps Lev_Tut3's
@@ -69,6 +73,12 @@ namespace HP1::Mods
 				if (SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE))
 					WaitForSingleObject(timer, INFINITE);
 			}
+#elif defined(__EMSCRIPTEN__)
+			// the browser: sleep_for busy-waits there (it was 18% of the frame at 60 fps). Give the bulk of the wait back to the browser
+			// (JSPI: emscripten_sleep suspends the game loop, timers have about a millisecond of resolution) and spin the last 2 ms
+			auto remaining = deadline - Clock::now() - std::chrono::milliseconds(2);
+			if (remaining > std::chrono::milliseconds(1))
+				emscripten_sleep((unsigned)std::chrono::duration_cast<std::chrono::milliseconds>(remaining).count());
 #else
 			auto remaining = deadline - Clock::now() - std::chrono::milliseconds(1);
 			if (remaining > Clock::duration::zero())

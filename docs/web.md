@@ -1,0 +1,122 @@
+# Browser build (WebAssembly + WebGL2)
+
+Status 2026-11-28: **first-frame spike for HP2, passed**: the engine boots in a browser, creates a WebGL2 (ES 3.0) context, runs HP2's
+scripts, starts a new game (the opening in Harry's room, Dobby's cutscene) and opens the in-game menu on Escape (verified by screenshots in
+headless Edge; keyboard works, the mouse look has not been tried with a real mouse). It is a spike, not a product: no sound, no zip loading, no
+touch controls, and it is wasm64 only (Chrome 133+, Firefox 134+; no Safari yet). Plan: the "Browser build" stages (Stage 4+, M0-M8) of the
+Sound/Text and web plan.
+
+## The launcher page (`web/index.html`)
+
+A launcher for the three games: a list of games on the left, a full-bleed scene on the right that changes with the selection (a candlelit
+castle for the Philosopher's Stone, a pillared chamber and serpent for the Chamber of Secrets, a clock tower under the moon for the
+Prisoner of Azkaban; the page takes the light of the selected one), and Play, Choose game folder, Options and Controls.
+
+- **Game folders and zips:** Choose game folder uses the File System Access API where the browser has it (Chrome and Edge on a computer): the
+  folder is remembered in IndexedDB and the browser asks permission once per visit. Choose a zip file works everywhere (a phone has no folder
+  picker): the zip's table of contents is read from its end and each file is read and inflated (the browser's `DecompressionStream`) only as it
+  is written into the engine's in-memory filesystem, so a 300 MB zip is never held whole; stored and deflated entries, zip64, a wrapper folder
+  inside the zip are handled. The page tells the game from the contents (`System/Game.exe` is the Chamber of Secrets, `System/HP.exe` the
+  Philosopher's Stone) and takes the parent of a game folder too. Nothing is uploaded. `Support`, `Help` and `Save` folders are skipped. The engines look for `System/HP.exe`, `System/Game.exe`, `Maps` and the other folders by exact name (the in-memory file system is case sensitive) while installs come in any case, so the page writes those well-known names the way the engines spell them (`canonicalPath` in `web/index.html`); a fully lowercase install of each game was tried. Files the engines never read are left out so they do not use up memory: nested zips, APKs, `.7z`/`.rar`, batch files, logs, and anything in a hidden (dot) folder (a 1.9 GB zip of an HP1 folder that also held a texture pack and APKs loads 389 MB). A zip entry this page cannot read (password, Deflate64/LZMA) only fails if the game needs that file, and the message names it. When a folder is not recognised, the message lists what the top of the file list holds.
+- **Games:** the Chamber of Secrets plays (new game, cutscenes, in-game menu); the Philosopher's Stone plays too (title menu, slot page, the storybook
+  intro were seen, the first click on the title screen only wakes the menu: HP1 switches the window from 640x480 to 800x600 on the first input);
+  the Prisoner of Azkaban plays too, on its own Rust engine (r3paro, a separate repository; see below): menus, new game, the intro, walking the
+  Hogwarts Express with the touch controls were seen, with sound, at about 80 fps on a desktop GPU (not tried yet: Quidditch, later levels, a real phone).
+- **Dev server:** with `web/serve.py --data hp1=<folder> --data hp2=<folder> --data hp3=<folder>` a Use dev server files button starts that game's
+  folder without a picker (`?autoplay=1&game=hp2` starts it at once; `?noreload=1` keeps the page and `/game/flipendo.log` after an exit).
+- **In the game:** F9 or the gear opens the options (idling the game meanwhile); Back to launcher reloads the page. The game's own Exit, a
+  failure or an engine abort also reload it, with a message. The canvas fits the window at 4:3.
+- **Touch controls (phones):** shown when the main pointer is coarse (Options > Touch controls: automatic, always, off) and only while the game wants
+  the mouse locked, i.e. in play; in a menu a tap is a click (SDL turns touches into mouse events). A floating stick on the left sends W A S D, a drag
+  on the right turns the view (`flipendo_raw_mouse`), buttons: Cast (left mouse), Jump (right mouse), Use (E), Potion (Q), Menu (Esc), Map (Tab), Skip
+  (Enter). The page goes full screen and landscape from the Play tap, and asks to turn the phone in portrait. Tested with Edge's touch emulation
+  (taps, holds, swipes reach the engine as keys, the mouse button and look movement); not yet on a real phone, which also needs a browser with wasm64
+  (Chrome 133+ on Android) and enough memory for the game folder.
+- **Hosting:** `web/package.sh` assembles a static site (`dist-web/`: the page, `flipendo.js`/`.wasm`, resources, one font; no game data). The build
+  has no threads and needs no special response headers, so any static host works. `.github/workflows/web.yml` builds it and publishes it to GitHub
+  Pages on a pushed `web-*` tag or a manual run (set Settings > Pages > Source to GitHub Actions once); `dist-web/_headers` serves Cloudflare Pages
+  or Netlify (both free); a plain `python -m http.server` in `dist-web/` works locally.
+- **The Prisoner of Azkaban (r3paro, the Rust engine).** Built from the r3paro repository (`apps/hp3-web/build.sh --release` there; the Emscripten SDK, rustup's
+  `wasm32-unknown-emscripten` target, CMake and Ninja; SDL3 is built from the source in the cargo registry, nothing is downloaded) into `hp3web.js` and
+  `hp3web.wasm` (9 MB), which `web/package.sh` adds to the site when it finds them (`HP3_WEB=<build folder>`); a site without them keeps that game
+  switched off. Same page, same file loading (folder, zip, dev server), same touch overlay. What differs from the C++ games:
+  - one thread: the frame presenter runs inline, the audio decoder decodes one sound or song a frame, the baked ambient occlusion is off (as on Android)
+    and the world waits for the browser with `emscripten_sleep` (JSPI), which also paces the frame limit (whole milliseconds, so 100 fps measures ~90);
+  - wgpu draws through its GL backend on WebGL2; the surface has no sRGB format, so the frames are rendered sRGB and the presenter's last pass encodes them;
+  - the page owns the pointer lock (the game sets `window.flipendoWantLock` and gets the movement back as `flipendo_raw_mouse`), the frame limit
+    slider calls the exported `flipendo_set_fps_limit`, the game's environment variables come from `/hp3.env` (the page writes it; `?env=A=1,B=2` adds some);
+  - no system fonts: the page gives the engine Noto Sans (`/fonts/NotoSans-Regular.ttf`) for the Cyrillic and other native-font languages;
+  - memory: the game folder (about 800 MB) lives in the engine's in-memory filesystem next to a 768 MB wasm heap, so it wants a computer with a few GB free; a phone
+    will probably not manage. Settings (the in-game ones too) and saves are lost with the tab.
+  - the build links through `apps/hp3-web/emcc-link` (it skips the Android cdylib, which cannot link here) and `.cargo/config.toml` holds the link flags.
+- Not done: the Text/Sound pack choice of the Android launcher, saves that survive a reload, HP3 on phones (memory), HP3 Quidditch and later levels untested here.
+
+## Build and run
+
+Needs the Emscripten SDK (the spike used emsdk 7.0.1 from `~/emsdk`), CMake, Ninja, a JDK (`jar` packs `SurrealEngine.pk3`).
+
+```
+web/build.sh                                  # wasm64, build-web/ (needs the engine patches, see below)
+web/package.sh                                # dist-web/, the static site
+python web/serve.py --port 8080 --data hp2=<HP2 folder>     # then open http://127.0.0.1:8080/
+```
+
+`web/serve.py` serves `build-web/` (and `web/index.html`) and, with `--data`, a game folder under `/data/` for the launcher's dev button. Put a TTF at `build-web/fonts/NotoSans-Regular.ttf` (the widgets read it). A
+fresh checkout needs the engine patch first: `git -C src/engine apply ../../web/engine-web.patch` (after `tools/apply_patches.sh`).
+
+Debugging: `-DWEB_DEBUG_GL=ON` links with per-call GL error checks; `serve.py --gltrace` (with `web/tools/gltrace.js`) reports the first
+failing WebGL calls, with the framebuffer state at a failing `clear`; `node web/tools/cdp-run.mjs` runs the page in headless Edge over the
+DevTools protocol (console of the page and its workers, `--click`, `--shots`, `--eval`, `--out`).
+
+## How it runs
+
+The game runs on the **page's main thread**: SDL's SwapWindow yields to the browser each frame (JSPI, `-sJSPI`), so the engine's blocking
+`while` loop never freezes the page, the canvas is an ordinary one, and no threads or cross-origin isolation headers are needed (so any
+static host will do). The first design, the game in a worker (`PROXY_TO_PTHREAD`) drawing to an OffscreenCanvas, was dropped: with it the
+engine ran and its frames were committed, but nothing ever appeared on the canvas.
+
+## What changed in the engine
+
+`src/engine/` is a submodule, so its changes are `web/engine-web.patch` (on top of the other patches; fold into their owners in `routes.txt`
+when refreshing): Emscripten branches in the two CMake files, the GL render device's ES 3.0 paths taken for `__EMSCRIPTEN__` as for Android,
+no HP2 front end, a silent audio device, `/` as the executable folder, no `MAP_UNSYNCHRONIZED` buffer mapping, and the scene framebuffer's
+`glClear` split per buffer (WebGL2 refuses a plain `glClear` while the integer hit buffer, `R32UI`, is a draw buffer). Flipendo's own
+`src/knowwonder/KWNativeFont.cpp` skips fontconfig. The rest is in `web/`: `CMakeLists.txt`, `web_main.cpp`, `gl_stubs.cpp` (two ES 3.1/3.2
+functions WebGL2 lacks), `resourcedata_web.cpp`, `compat.h` (headers libc++ doesn't pull in by itself, force-included).
+
+## Known state and next steps
+
+- **wasm32 does not work, wasm64 does.** On wasm32 script strings come out empty (`DynamicLoadObject: could not load ''`, then `Package.NewObject
+  called with a null objclass`): the engine assumes 64-bit pointers somewhere (property layout or similar). Finding that would bring Safari
+  and phones' older browsers back.
+- **Speed (2026-11-28).** Measured with `web/tools/cdp-run.mjs --profile` on an RTX 4050 (Edge): the first build ran a cutscene scene at 48 fps,
+  46% of it in `getError` (the engine calls `glGetError` after many operations and each call is a synchronous round trip to the GPU process:
+  `glGetError()` is now a no-op in `GLESCompat.h`), then 15% in the emulated `glMapBufferRange` (it re-uploads the whole mapped range at every
+  unmap: the browser build uses the engine's in-memory vertex/index path, `ShadowBuffersOnly`), 18% in the frame limiter's `nanosleep`
+  (a busy wait in the browser: `FrameLimit.cpp` now sleeps through `emscripten_sleep` and spins only the last 2 ms), and the loop's
+  once-per-frame yield (`setTimeout(0)` is clamped to 4 ms, which capped the game near 100 fps: the page swaps zero-delay timeouts for
+  MessageChannel tasks). With the limit raised, 30/60/240 gave 30/60/~220 fps in that scene (the slider now stops at 100). Firefox was not measured (it was slow with the first build).
+- **Settings panel** (`web/index.html`, the gear or F9, kept in `localStorage`): Max FPS 30-100 (default 100; applies through the exported
+  `flipendo_set_fps_limit`; the start value goes in through `/fps.txt`, which `web_main.cpp` turns into `--fps=`), Show FPS, Language
+  (`usa`/`int`/`rus`, at the next load), Fullscreen, and before Play the start choice (new game or saved slot). URL parameters `fps`, `lang`,
+  `start`, `slot`, `showFps` override them. Above ~120 fps the original's per-frame movement misbehaves (docs/re/hp1/original_bugs.md);
+  the Android limit stops at 120 and holds cutscenes at 60, the browser's does not yet.
+- **Mouse lock and look:** the engine locks and unlocks the cursor every frame, and the browser only grants pointer lock inside a click or key
+  press, so the engine's wish is a flag (`window.flipendoWantLock`) and the page takes the lock again at every click or key press while it is
+  wanted (and not while the panel is open). While the pointer is locked the page sends the movement to the engine itself
+  (`flipendo_raw_mouse` in `web_main.cpp`, whole pixels, a lock's first huge jump clipped) and `SDL3DisplayWindow::OnMouseMotion` ignores SDL's
+  motion: SDL adds locked movement up into a position, and once that leaves the window `SDL_MousePositionInWindow` fails, the mouse
+  "leaves" the window and SDL delivers no more motion at all (the "mouse stops working after a while, Esc fixes it for a bit" bug).
+- **Audio limiter and debug tap:** every audio context's `destination` is a master limiter (DynamicsCompressor, -2 dB, ratio 20) in
+  `web/index.html`, standing in for OpenAL Soft's output limiter the engine asks for on desktop. `?audiotap=1` adds a measuring node in front
+  of it (`window.flipendoAudioStats`: peak, samples at full scale, jumps between samples, silent stretches); in the Dobby cutscene it showed
+  a continuous stream with peaks 0.4-0.7, no clipping.
+- **Casting while running:** `SDL3DisplayWindow::GetKeyState` answers for the mouse buttons in the browser build (it only read the keyboard);
+  HP2's `harry.PlayerInput` lets Harry move while casting only when a mouse button is held. Android keeps its touch workaround in `HP2Natives.cpp`.
+- **Panel idle:** while the settings panel is open the engine runs at 15 fps (a running scene keeps the page's one thread busy and the
+  panel's slider answers the mouse late); the chosen Max FPS (30-100, default 100) applies when the panel closes. The game's own options
+  sliders (Mouse Speed...) are a different case, not reproduced: with scripted input the Mouse Speed slider moves and logs its value.
+- **Not done:** the zip loader and persistence (OPFS), the touch overlay, the host page, hosting and CI, HP1, the menu/input check beyond the
+  first scene, performance (the whole 474 MB HP2 folder is held in memory), gating the Vulkan code out (the wasm is 9 MB with it).
+- The page starts the engine on a click (the engine locks the cursor; Chrome logs `not granted` / `Fullscreen request denied` for refused
+  requests, harmless).

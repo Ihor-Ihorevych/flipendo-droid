@@ -1,0 +1,78 @@
+# Builds the browser version (WebAssembly) and publishes it to GitHub Pages: https://<owner>.github.io/<repository>/. A pushed tag web-* or
+# a manual run does it. The site is the launcher page and the engine; no game data (players choose their own game folder or zip).
+# One-time setup: Settings > Pages > Source: GitHub Actions. See docs/web.md ("Hosting").
+name: Web (GitHub Pages)
+
+on:
+  push:
+    tags: ['web-*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: SurrealEngine submodule, with the patches and the browser patch
+        run: |
+          git submodule update --init src/engine
+          bash tools/apply_patches.sh
+          git -C src/engine apply ../../web/engine-web.patch
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: microsoft
+          java-version: '21'
+
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: '7.0.1'
+
+      - name: Build Flipendo (Harry Potter 1 and 2)
+        run: |
+          sudo apt-get update && sudo apt-get install -y ninja-build
+          bash web/build.sh
+
+      # The Prisoner of Azkaban runs on the Rust engine r3paro (its own repository, built for the browser with apps/hp3-web/build.sh there)
+      - name: r3paro (Harry Potter 3 engine)
+        uses: actions/checkout@v4
+        with:
+          repository: Ihor-Ihorevych/r3paro
+          path: hp3-engine
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-emscripten
+
+      - name: Build r3paro for the browser
+        run: bash hp3-engine/apps/hp3-web/build.sh --release
+
+      - name: Package the site
+        run: HP3_WEB="$PWD/hp3-engine/target/wasm32-unknown-emscripten/release" bash web/package.sh dist-web
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist-web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

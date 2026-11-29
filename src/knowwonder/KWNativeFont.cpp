@@ -19,7 +19,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
-#elif !defined(__ANDROID__) && !defined(__APPLE__)
+#elif !defined(__ANDROID__) && !defined(__APPLE__) && !defined(__EMSCRIPTEN__)
 #include <fontconfig/fontconfig.h>
 #endif
 
@@ -80,11 +80,11 @@ namespace KW
 		}
 		return false;
 	}
-#elif defined(__ANDROID__)
-	// Android has no fontconfig: the system's Noto Sans or Roboto cover Latin and Cyrillic
+#elif defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+	// Android has no fontconfig: the system's Noto Sans or Roboto cover Latin and Cyrillic (the browser build: /fonts, put there by the page)
 	static bool LoadSystemFontFile(const std::string& name, const std::string& language, NativeFontFile& file)
 	{
-		for (const char* path : { "/system/fonts/NotoSans-Regular.ttf", "/system/fonts/Roboto-Regular.ttf", "/system/fonts/DroidSans.ttf" })
+		for (const char* path : { "/fonts/NotoSans-Regular.ttf", "/system/fonts/NotoSans-Regular.ttf", "/system/fonts/Roboto-Regular.ttf", "/system/fonts/DroidSans.ttf" })
 		{
 			try
 			{
