@@ -427,7 +427,8 @@ function identify(list) {
     const i = find(exe);
     if (i >= 0) return { game: id, strip: list[i].path.length - exe.length };
   }
-  { const i = find('system/core.u'); if (i >= 0 && find('system/engine.u') >= 0 && lower.some((p) => /(^|\/)system\/(xinterface|hp3)/.test(p))) return { game: 'hp3', strip: list[i].path.length - 'system/core.u'.length }; }
+  // The Prisoner of Azkaban: the script packages (HGame.u is HP2's too) with the model folders only this one has (a copy may lack the XInterface/HP3 files)
+  { const i = find('system/core.u'); if (i >= 0 && find('system/engine.u') >= 0 && find('system/hgame.u') >= 0 && lower.some((p) => /(^|\/)(animations|staticmeshes)\//.test(p) || /(^|\/)system\/(xinterface|hp3)/.test(p))) return { game: 'hp3', strip: list[i].path.length - 'system/core.u'.length }; }
   return null;
 }
 
