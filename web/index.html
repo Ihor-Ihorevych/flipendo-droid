@@ -98,7 +98,7 @@
   /* the engine sets a fixed 800x600 size on the canvas: it is centred, and with .fit (the default; ?nofit=1 turns it off) fitted to the window
      at 4:3 (mouse positions are scaled by the displayed size) */
   #canvas { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: block; outline: none; background: #000; }
-  #game.fit #canvas { width: min(100vw, calc(100vh * 4 / 3)) !important; height: min(100vh, calc(100vw * 3 / 4)) !important; }
+  #game.fit #canvas { width: var(--cw, min(100vw, calc(100vh * 4 / 3))) !important; height: var(--ch, min(100vh, calc(100vw * 3 / 4))) !important; }
   #fps { position: fixed; right: 52px; top: 8px; z-index: 12; font: 600 13px ui-monospace, Consolas, monospace; color: #9be39b; pointer-events: none; text-shadow: 0 1px 3px #000; }
   #gear { position: fixed; right: 8px; top: 5px; z-index: 13; width: 34px; height: 30px; border: 1px solid #fff4; border-radius: 6px; background: #000a; color: #fff; font-size: 17px; cursor: pointer; display: none; }
   body.playing #gear { display: block; }
@@ -581,13 +581,18 @@ async function writeFiles(list, strip, total, id) {
   const FS = Module.FS; FS.mkdir('/game'); FS.mkdir('/fonts');
   let done = 0, last = 0;
   const made = new Set(['/game']);
-  for (const f of list) {
+  // reading and inflating the next files goes on while one is written: up to 4 files and 64 MB ahead
+  const ahead = []; let nextIndex = 0, aheadBytes = 0;
+  const fill = () => { while (nextIndex < list.length && ahead.length < 4 && (aheadBytes < 64 * 1048576 || !ahead.length)) { const f = list[nextIndex++]; aheadBytes += f.size; const p = f.get(); p.catch(() => {}); ahead.push({ f, p }); } };
+  fill();
+  for (let n = 0; n < list.length; n++) {
+    const { f, p } = ahead.shift(); aheadBytes -= f.size; fill();
     const path = canonicalPath(f.path.slice(strip));
     if (!path) continue;
     const parts = path.split('/'); let cur = '/game';
     for (const d of parts.slice(0, -1)) { cur += '/' + d; if (!made.has(cur)) { made.add(cur); try { FS.mkdir(cur); } catch (e) {} } }
     let data;
-    try { data = await f.get(); } catch (e) { throw new Error('reading ' + path + ': ' + (e.message || e.name)); }
+    try { data = await p; } catch (e) { throw new Error('reading ' + path + ': ' + (e.message || e.name)); }
     try { FS.writeFile('/game/' + path, data, { canOwn: true }); } // (the engine's file system keeps the array: no second copy)
     catch (e) { throw new Error('out of memory writing ' + path + ' after ' + Math.round(done / 1048576) + ' of ' + Math.round(total / 1048576) + ' MB (' + (e.name || 'error') + ': ' + (e.message || '') + '): this browser has too little memory for the game; try a computer, or close other tabs'); }
     data = null;
@@ -671,6 +676,14 @@ addEventListener('pagehide', () => persistSaves());
 // What the engine reads at boot, from the settings
 function prepareRun(id) {
   const FS = Module.FS;
+  if (id !== 'hp3') {
+    // The games start "fullscreen" (StartupFullscreen=True in their ini): SDL then resizes the canvas to the whole screen, which on a phone leaves the
+    // picture squeezed, the controls and taps off. The browser's own fullscreen (the page asks for it on a phone) is a different thing: the game stays windowed.
+    for (const name of ['/game/System/Default.ini', '/game/System/User.ini']) {
+      let text; try { text = FS.readFile(name, { encoding: 'utf8' }); } catch (e) { continue; }
+      if (/StartupFullscreen=True/i.test(text)) FS.writeFile(name, text.replace(/StartupFullscreen=True/gi, 'StartupFullscreen=False'));
+    }
+  }
   if (id === 'hp2') {
     // the texts' language, as the Android launcher does (SetupActivity.setHp2IniLanguage): a retail install's default.ini may say another
     // language than the text files it has (the Russian edition says rus, its English texts are .usa)
@@ -788,6 +801,16 @@ setInterval(resumeAudio, 2000);
   window.setTimeout = function (fn, ms, ...rest) { if (ms || typeof fn !== 'function') return native(fn, ms, ...rest); queue.push(() => fn(...rest)); ch.port2.postMessage(0); return 0; };
 })();
 
+// The canvas box: the largest one of the engine's own picture shape that fits the window. The desktop engine draws 800x600 (4:3); a phone's draws at the screen's
+// shape: a 4:3 box would squeeze that picture and put every tap off.
+function fitCanvas() {
+  const c = $('canvas'); if (!c || !c.width || !c.height) return;
+  const ratio = c.width / c.height, w = innerWidth, h = innerHeight;
+  const bw = Math.min(w, h * ratio), bh = bw / ratio, g = $('game').style;
+  g.setProperty('--cw', Math.floor(bw) + 'px'); g.setProperty('--ch', Math.floor(bh) + 'px');
+}
+setInterval(fitCanvas, 250); addEventListener('resize', fitCanvas);
+
 // ===================== touch controls =====================
 // The Android app's overlay, ported (android/java/.../FlipendoActivity.java, class Overlay; the spec is docs/web.md "Touch controls"): the same buttons in the same
 // places, a floating digital stick, a look drag, the wand stick on CAST, a tap on the game for a quick cast, finger drawing in HP1's spell lessons. What the Android
@@ -817,6 +840,10 @@ const touch = (function () {
     if (dbg) console.log('[touch] key ' + code + (down ? ' down' : ' up'));
     window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code, key: KEYS[code] || code, bubbles: true, cancelable: true }));
   }
+  // the finger as the mouse at a place (menus): the engine reads the cursor once a frame, so it is moved first and pressed a moment later
+  function mouseAt(type, x, y, buttons) {
+    canvas.dispatchEvent(new MouseEvent(type, { button: 0, buttons, clientX: x, clientY: y, bubbles: true, cancelable: true }));
+  }
   function mouse(button, down) {
     const id = 'mouse' + button;
     if (down === held.has(id)) return;
@@ -838,6 +865,7 @@ const touch = (function () {
     for (const h of [...held]) { if (h.startsWith('mouse')) mouse(Number(h.slice(5)), false); else key(h, false); }
     for (const d of DIRS) want.stick[d] = want.pad[d] = false;
     fingers.clear(); stickId = -1; lessonId = -1; castId = -1; clearInterval(aimTimer); jumpLatched = false;
+    if (menuFinger) { clearTimeout(menuFinger.timer); if (menuFinger.pressed) mouseAt('mouseup', menuFinger.x, menuFinger.y, 0); menuFinger = null; }
     stick.classList.remove('on'); knob.style.transform = '';
     document.querySelectorAll('#touch .btn.down').forEach((b) => b.classList.remove('down'));
   }
@@ -885,7 +913,7 @@ const touch = (function () {
     if (was && was !== now) { const o = JSON.parse(was); if (o.menu !== s.menu || o.cutscene !== s.cutscene || o.lesson !== s.lesson || o.flying !== s.flying || o.broom !== s.broom) releaseAll(); if (o.broom !== s.broom) layout(); }
     for (const id in B) B[id].hidden = !visible(id);
     B.save.textContent = game() === 'hp3' ? '⇄' : 'Save'; // (HP3: the character switch, as on Android)
-    zone.style.pointerEvents = !s.menu && !s.cutscene ? 'auto' : 'none';
+    zone.style.pointerEvents = !s.cutscene ? 'auto' : 'none';
     call('flipendo_set_touch_play', isOn() ? 1 : 0);
   }
 
@@ -934,8 +962,25 @@ const touch = (function () {
   const SLOP = () => 0.03 * u(), DEAD = () => 0.04 * u();
   function quickClick() { setTimeout(() => mouse(0, true), 80); setTimeout(() => mouse(0, false), 200); }
   const view = (e) => { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
+  let menuFinger = null; // { id, x, y, t0, pressed, timer }
+  function menuDown(e) {
+    if (menuFinger) return;
+    const f = menuFinger = { id: e.pointerId, x: e.clientX, y: e.clientY, t0: performance.now(), pressed: false, timer: 0 };
+    mouseAt('mousemove', f.x, f.y, 0);
+    f.timer = setTimeout(() => { f.pressed = true; mouseAt('mousedown', f.x, f.y, 1); }, 60);
+    if (dbg) console.log('[touch] menu down');
+  }
+  function menuMove(e) { const f = menuFinger; if (!f || f.id !== e.pointerId) return; f.x = e.clientX; f.y = e.clientY; mouseAt('mousemove', f.x, f.y, f.pressed ? 1 : 0); }
+  function menuUp(e) {
+    const f = menuFinger; if (!f || f.id !== e.pointerId) return;
+    menuFinger = null;
+    const wait = Math.max(40, 140 - (performance.now() - f.t0)), release = () => { if (f.pressed) mouseAt('mouseup', f.x, f.y, 0); };
+    if (dbg) console.log('[touch] menu up');
+    f.pressed ? setTimeout(release, wait) : setTimeout(() => { clearTimeout(f.timer); mouseAt('mousedown', f.x, f.y, 1); f.pressed = true; setTimeout(release, 60); }, 0); // a tap shorter than the 60 ms still presses and lets go
+  }
   zone.addEventListener('pointerdown', (e) => {
-    if (s.menu || s.cutscene) return;
+    if (s.cutscene) return;
+    if (s.menu) { e.preventDefault(); try { zone.setPointerCapture(e.pointerId); } catch (x) {} menuDown(e); return; }
     e.preventDefault(); try { zone.setPointerCapture(e.pointerId); } catch (x) {}
     const f = { x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, moved: false, t0: performance.now(), role: 'look', multi: fingers.size > 0 };
     if (fingers.size) for (const o of fingers.values()) o.multi = true;
@@ -945,6 +990,7 @@ const touch = (function () {
     if (dbg) console.log('[touch] zone down ' + f.role);
   });
   zone.addEventListener('pointermove', (e) => {
+    if (menuFinger) { menuMove(e); return; }
     const f = fingers.get(e.pointerId); if (!f) return;
     const dx = e.clientX - f.x, dy = e.clientY - f.y; f.x = e.clientX; f.y = e.clientY;
     if (f.role === 'draw') { const [vx, vy] = view(e); call('flipendo_set_touch', vx, vy, 1); return; }
@@ -963,6 +1009,7 @@ const touch = (function () {
     }
   });
   const end = (e) => {
+    if (menuFinger && menuFinger.id === e.pointerId) { menuUp(e); return; }
     const f = fingers.get(e.pointerId); if (!f) return;
     fingers.delete(e.pointerId);
     if (f.role === 'draw') { const [vx, vy] = view(e); call('flipendo_set_touch', vx, vy, 0); mouse(0, false); lessonId = -1; return; }

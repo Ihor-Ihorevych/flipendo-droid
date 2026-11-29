@@ -41,6 +41,12 @@ Prisoner of Azkaban; the page takes the light of the selected one), and Play, Ch
   - What the engines tell the page (Android: JNI getters): `flipendo_state()` polled every 150 ms: C++ (`web/touch_state.cpp`, set by `HP1::TickLessonTouch`, `HP2::TickTouch`)
     bits cutscene, lesson drawing, broom, vendor offer; Rust (`hp3app::web_state`) bits menu, cutscene, creature, flying, Buckbeak, broom (a Quidditch match), captain near,
     Ron, Carpe selected; `flipendo_command` runs a game command (Carpe). The page's pointer lock flag still says "menu or play".
+  - Menus: the finger is the mouse, as on Android: the page moves the cursor to the finger, presses 60 ms later and lets go 40-140 ms after the lift (the games read the
+    cursor once a frame; a tap that moves and presses at once is missed by HP1's menus).
+  - Three bugs behind "touch does nothing in HP1": (1) the games' ini says `StartupFullscreen=True`: SDL then resizes the canvas to the whole screen, which on a phone left the
+    picture squeezed and the taps off; the page now writes `StartupFullscreen=False` at start (the browser's own fullscreen is separate and still used); (2) the canvas box
+    is sized from the engine's own picture shape (`fitCanvas`), not a fixed 4:3; (3) `SDL3DisplayWindow::GetMousePos` divided SDL's mouse position by the display scale, which
+    the engine then multiplies by the same scale: on a screen with pixel density 2 or 3 every click landed at 1/density of its place (web/engine-web.patch).
   - Options (Options panel): touch movement (stick / arrows), camera and wand sensitivity, invert the wand stick, no cutscene skip button.
   - Not ported: the layout editor (moving and scaling the groups), the on-overlay settings card, the gamepad, holding MENU for logs.
   - Tested with Chrome's touch emulation (HP2 and HP3: Skip, stick, Cast, Jump, tap-to-cast, look) and Firefox 161 with touch input (Skip, Jump, look); not on a real phone
