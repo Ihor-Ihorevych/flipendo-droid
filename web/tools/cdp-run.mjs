@@ -13,7 +13,7 @@ const every = Number(args.every || 0);
 const shots = args.shots || '';
 const browser = process.env.BROWSER || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 const port = 9333;
-const profile = mkdtempSync(join(tmpdir(), 'cdp-'));
+const profile = args.userdata || mkdtempSync(join(tmpdir(), 'cdp-')); // --userdata <dir>: keep the browser profile between runs (IndexedDB, ...)
 
 const proc = spawn(browser, [
   '--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check',

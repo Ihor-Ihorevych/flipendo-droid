@@ -47,9 +47,17 @@ Prisoner of Azkaban; the page takes the light of the selected one), and Play, Ch
     slider calls the exported `flipendo_set_fps_limit`, the game's environment variables come from `/hp3.env` (the page writes it; `?env=A=1,B=2` adds some);
   - no system fonts: the page gives the engine Noto Sans (`/fonts/NotoSans-Regular.ttf`) for the Cyrillic and other native-font languages;
   - memory: the game folder (about 800 MB) lives in the engine's in-memory filesystem next to a 768 MB wasm heap, so it wants a computer with a few GB free; a phone
-    will probably not manage. Settings (the in-game ones too) and saves are lost with the tab.
+    will probably not manage. Saves and settings are kept like the other games' (below).
   - the build links through `apps/hp3-web/emcc-link` (it skips the Android cdylib, which cannot link here) and `.cargo/config.toml` holds the link flags.
-- Not done: the Text/Sound pack choice of the Android launcher, saves that survive a reload, HP3 on phones (memory), HP3 Quidditch and later levels untested here.
+- **Saves:** the engines write saves, settings and caches into their in-memory game folder. After the game files are loaded the page records the folder; every 5 seconds
+  and when the page is hidden it copies whatever is new or changed (not logs) to IndexedDB (`flipendo-saves`, one entry per file under `<game>/<path>`), and at the next
+  start puts those files back over the game's own (`saveSync`, `restoreSaves`, `persistSaves`). Tested: a file written in one visit is back in the next. Saves live in
+  this browser only; clearing the site's data or a private window loses them.
+- **Browsers:** the C++ games need 64-bit WebAssembly memory and all three need JSPI, so the page checks (`browserProblem`) before it loads anything. Chrome/Edge 137+ and
+  Firefox 139+ (tried: 161) have both. Safari, and so every browser on an iPhone or iPad, lacks them as far as I know: the zip picker works there (Files app), but the page says
+  the games cannot run instead of failing late; `?force=1` skips the check. A phone also needs memory: a game folder is written into memory file by file and a failure
+  names the file and how much was loaded.
+- Not done: the Text/Sound pack choice of the Android launcher, HP3 on phones (memory), real-phone testing.
 
 ## Build and run
 

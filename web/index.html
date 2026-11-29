@@ -288,10 +288,10 @@ window.onerror = (m) => toast('Error: ' + m, true);
 const ENGINE = { hp1: 'flipendo.js', hp2: 'flipendo.js', hp3: 'hp3web.js' };
 const GAMES = {
   hp1: { title: ["Harry Potter and the", "Philosopher's Stone"], exe: 'system/hp.exe', size: 'about 300 MB',
-    lede: "Flipendo runs the 2001 PC game on its own engine: the menu, the storybook, the first year at Hogwarts. Saves are lost when you close the tab.",
+    lede: "Flipendo runs the 2001 PC game on its own engine: the menu, the storybook, the first year at Hogwarts. Saves are kept in this browser (clearing the site's data removes them).",
     status: ['Plays in the browser. Early: on the title screen the first click only wakes the menu, click again.', 'warn'], playable: true },
   hp2: { title: ["Harry Potter and the", "Chamber of Secrets"], exe: 'system/game.exe', size: 'about 500 MB',
-    lede: "The 2002 PC game. A new game starts at Privet Drive with Dobby, and the in-game menu and cutscenes work. Sound is rough and saves are lost when you close the tab.",
+    lede: "The 2002 PC game. A new game starts at Privet Drive with Dobby, and the in-game menu and cutscenes work. Sound is rough. Saves are kept in this browser (clearing the site's data removes them).",
     status: ['Plays in the browser. Early.', ''], playable: true },
   hp3: { title: ["Harry Potter and the", "Prisoner of Azkaban"], exe: 'system/', size: '',
     lede: "This one has its own engine, written in Rust. It runs on PC and Android with the r3paro launcher; in the browser it is a first, heavy port: it wants a computer and a lot of memory.",
@@ -460,7 +460,8 @@ document.querySelectorAll('.game').forEach((b) => b.onclick = () => { sel.game =
 async function forgetGame(id) { sources[id] = null; delete storedNames[id]; await idb.del('game:' + id); renderGame(); }
 $('forgetAll').onclick = async () => { for (const id of Object.keys(GAMES)) await forgetGame(id); toast('Forgot the remembered game folders.'); };
 
-const isTouchDevice = matchMedia('(pointer: coarse)').matches;
+// a phone or tablet: a coarse main pointer, or touch with no fine pointer anywhere (some Firefox for Android modes report the first wrongly); a laptop with a touch screen has a mouse
+const isTouchDevice = matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && !matchMedia('(any-pointer: fine)').matches) || (navigator.maxTouchPoints > 0 && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent));
 async function chooseFor(id, how) {
   const src = how === 'zip' || (!how && !canRemember && isTouchDevice) ? await pickZip() : await pickFolder();
   if (!src) return null;
@@ -485,8 +486,24 @@ $('chooseZip').onclick = async () => { try { await chooseFor(sel.game, 'zip'); }
 $('dev').onclick = async () => { sources[sel.game] = { kind: 'dev', game: sel.game, name: 'dev server' }; renderGame(); play(sel.game); };
 $('play').onclick = () => play(sel.game);
 
+// What the browser must offer: the engines are built for 64-bit WebAssembly memory (Harry Potter 1 and 2) and suspend into the browser every frame (JSPI, all three).
+// Safari on iPhone and iPad has neither as far as I know: say so before a long load ends in a cryptic error. ?force=1 tries anyway.
+function browserProblem(id) {
+  if (params.has('force')) return '';
+  const jspi = typeof WebAssembly.Suspending === 'function' && typeof WebAssembly.promising === 'function';
+  const memory64 = WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 5, 3, 1, 4, 0]));
+  const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const need = [];
+  if (!jspi) need.push('JSPI (WebAssembly stack switching)');
+  if (id !== 'hp3' && !memory64) need.push('64-bit WebAssembly memory');
+  if (!need.length) return '';
+  return (ios ? 'This iPhone or iPad cannot run the games yet: every browser on iOS is Safari underneath, which lacks ' : 'This browser cannot run this game yet: it lacks ') + need.join(' and ') +
+    '. Use Chrome or Edge 137+, or Firefox 139+, on a computer or an Android phone.';
+}
+
 async function play(id) {
   try {
+    const problem = browserProblem(id); if (problem) { toast(problem, true); return; }
     let src = sources[id];
     if (!src && storedNames[id]) { // a remembered folder: ask the browser's permission now (this click is the gesture it needs)
       const handle = await idb.get('game:' + id);
@@ -520,7 +537,7 @@ async function startGame(id, src) {
     canvas: $('canvas'), print: (t) => console.log('[game]', t), printErr: (t) => console.log('[game!]', t), arguments: id === 'hp3' ? ['/game', ...(params.get('map') ? [params.get('map')] : [])] : [],
     preRun: [function () {
       Module.addRunDependency('game-files');
-      writeFiles(list, src.strip, total, id).then(() => { prepareRun(id); Module.removeRunDependency('game-files'); $('loadText').textContent = 'Starting the engine…'; })
+      writeFiles(list, src.strip, total, id).then(() => restoreSaves(id)).then(() => { prepareRun(id); startSaveSync(id); Module.removeRunDependency('game-files'); $('loadText').textContent = 'Starting the engine…'; })
         .catch((e) => backToLauncher('Could not load the game files: ' + e.message));
     }],
     // The Rust build still carries web-sys/wasm-bindgen imports of wgpu's browser backends, which Emscripten never calls: they get stubs that say so
@@ -539,6 +556,8 @@ async function startGame(id, src) {
   };
   if (id === 'hp3') { $('btnUse').dataset.key = 'Enter'; $('btnPotion').style.display = 'none'; $('btnMap').style.display = 'none'; } // HP3 uses Enter to use; it has no potion or map key
   started = true; document.body.classList.add('playing');
+  addEventListener('error', (e) => { if (started) toast('Error: ' + (e.message || e.error), true); });
+  addEventListener('unhandledrejection', (e) => { if (started) toast('Error: ' + ((e.reason && (e.reason.message || e.reason)) || 'unknown'), true); });
   const s = document.createElement('script'); s.src = ENGINE[id]; document.body.appendChild(s);
 }
 
@@ -562,7 +581,11 @@ async function writeFiles(list, strip, total, id) {
     if (!path) continue;
     const parts = path.split('/'); let cur = '/game';
     for (const d of parts.slice(0, -1)) { cur += '/' + d; if (!made.has(cur)) { made.add(cur); try { FS.mkdir(cur); } catch (e) {} } }
-    FS.writeFile('/game/' + path, await f.get());
+    let data;
+    try { data = await f.get(); } catch (e) { throw new Error('reading ' + path + ': ' + (e.message || e.name)); }
+    try { FS.writeFile('/game/' + path, data, { canOwn: true }); } // (the engine's file system keeps the array: no second copy)
+    catch (e) { throw new Error('out of memory writing ' + path + ' after ' + Math.round(done / 1048576) + ' of ' + Math.round(total / 1048576) + ' MB (' + (e.name || 'error') + ': ' + (e.message || '') + '): this browser has too little memory for the game; try a computer, or close other tabs'); }
+    data = null;
     done += f.size;
     if (performance.now() - last > 120) { last = performance.now(); $('loadBar').style.width = (100 * done / total).toFixed(1) + '%'; $('loadText').textContent = 'Loading ' + Math.round(100 * done / total) + '%: ' + path; await new Promise((r) => setTimeout(r)); }
   }
@@ -570,6 +593,75 @@ async function writeFiles(list, strip, total, id) {
   if (id !== 'hp3') { const r = await fetch('SurrealEngine.pk3'); if (r.ok) FS.writeFile('/SurrealEngine.pk3', new Uint8Array(await r.arrayBuffer())); } // the engine's own resources (web/build.sh)
   try { const f = await fetch('fonts/NotoSans-Regular.ttf'); if (f.ok) FS.writeFile('/fonts/NotoSans-Regular.ttf', new Uint8Array(await f.arrayBuffer())); } catch (e) {} // Latin and Cyrillic text (HP3's native fonts)
 }
+
+// ===================== saves =====================
+// The engines write saves, settings and caches into their in-memory game folder, which is gone with the tab. What is new or changed in /game after
+// the game files are loaded (not logs) is copied to IndexedDB every few seconds and when the page is hidden, and put back at the next start.
+const saveDb = {
+  open: () => new Promise((res, rej) => { const r = indexedDB.open('flipendo-saves', 1); r.onupgradeneeded = () => r.result.createObjectStore('files'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }),
+  async all(game) { // every stored file of a game as [path, bytes]
+    const db = await this.open();
+    return new Promise((res, rej) => {
+      const out = [], q = db.transaction('files', 'readonly').objectStore('files').openCursor(IDBKeyRange.bound(game + '/', game + '/\uffff'));
+      q.onsuccess = () => { const c = q.result; if (c) { out.push([c.key.slice(game.length + 1), c.value]); c.continue(); } else res(out); };
+      q.onerror = () => rej(q.error);
+    });
+  },
+  async write(game, puts, dels) {
+    const db = await this.open();
+    return new Promise((res, rej) => {
+      const t = db.transaction('files', 'readwrite'), st = t.objectStore('files');
+      for (const [path, data] of puts) st.put(data, game + '/' + path);
+      for (const path of dels) st.delete(game + '/' + path);
+      t.oncomplete = res; t.onerror = () => rej(t.error); t.onabort = () => rej(t.error);
+    });
+  },
+};
+const saveSync = { known: new Map(), stored: new Set(), game: null, timer: 0, busy: false };
+function walkGame(FS, dir, out) { // every file under dir: path (relative to /game) -> 'mtime:size'
+  let names; try { names = FS.readdir(dir); } catch (e) { return out; }
+  for (const n of names) {
+    if (n === '.' || n === '..') continue;
+    const full = dir + '/' + n; let st; try { st = FS.stat(full); } catch (e) { continue; }
+    if (FS.isDir(st.mode)) walkGame(FS, full, out); else out.set(full.slice(6), st.mtime.getTime() + ':' + st.size);
+  }
+  return out;
+}
+const isTransient = (path) => /\.log$/i.test(path) || /(^|\/)(hp3-cache|logs|screenshots)\//i.test(path);
+async function restoreSaves(id) {
+  const FS = Module.FS; let n = 0;
+  try {
+    for (const [path, data] of await saveDb.all(id)) {
+      const parts = path.split('/'); let cur = '/game';
+      for (const d of parts.slice(0, -1)) { cur += '/' + d; try { FS.mkdir(cur); } catch (e) {} }
+      FS.writeFile('/game/' + path, data); saveSync.stored.add(path); n++;
+    }
+  } catch (e) { console.log('[page] could not restore the saves: ' + e); }
+  if (n) console.log('[page] restored ' + n + ' saved files');
+}
+// after the start-up files are in place: the baseline is the game's own files, the restored ones and what prepareRun wrote
+function startSaveSync(id) {
+  saveSync.game = id; saveSync.known = walkGame(Module.FS, '/game', new Map());
+  clearInterval(saveSync.timer); saveSync.timer = setInterval(() => persistSaves(), 5000);
+}
+async function persistSaves() {
+  if (!saveSync.game || saveSync.busy || !window.Module || !Module.FS) return;
+  saveSync.busy = true;
+  try {
+    const FS = Module.FS, now = walkGame(FS, '/game', new Map()), puts = [], dels = [];
+    for (const [path, sig] of now) if (saveSync.known.get(path) !== sig && !isTransient(path)) puts.push([path, FS.readFile('/game/' + path)]);
+    for (const path of saveSync.stored) if (!now.has(path)) dels.push(path);
+    if (puts.length || dels.length) {
+      await saveDb.write(saveSync.game, puts, dels);
+      for (const [path] of puts) { saveSync.stored.add(path); saveSync.known.set(path, now.get(path)); }
+      for (const path of dels) { saveSync.stored.delete(path); saveSync.known.delete(path); }
+      console.log('[page] saved ' + puts.length + ' files' + (dels.length ? ', removed ' + dels.length : ''));
+    }
+  } catch (e) { console.log('[page] could not keep the saves: ' + e); }
+  saveSync.busy = false;
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') persistSaves(); });
+addEventListener('pagehide', () => persistSaves());
 
 // What the engine reads at boot, from the settings
 function prepareRun(id) {
