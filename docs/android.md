@@ -173,9 +173,41 @@ A self pack can carry more than one edition of the game, for example English and
 android/build-apk.sh --selfpack "C:/Games/HP" --lang ru="C:/Program Files/HPFarg"
 ```
 
-The script compares the installs and ships the files they share once, and the files that differ (voices, fonts, texts) once per language (`assets/langs/<code>/`, listed in `assets/langs/langs.txt`). The base install is `en`. On first launch the base language is installed; the settings panel then shows a **Language** button. Tapping it asks for a confirmation (the game is restarted, so unsaved progress is lost); the second tap writes the wish to `/sdcard/FlipendoHP/.selfpack-want`, starts the launcher (`SetupActivity`, which runs in its own process `:setup`), and kills the game's process. The launcher copies the chosen language's files over the game folder (`.selfpack-lang` records which one is installed) and starts the game again in a fresh process, which is what makes the restart clean (the engine can't be started twice in one process).
+The script compares the installs and ships the files they share once, and the files that differ (voices, fonts, texts) once per language (`assets/langs/<code>/`, listed in `assets/langs/langs.txt`). The base install is `en`. On first launch the base language is installed. The language is chosen in the launcher (Settings > Game folders > the game's **Language** row), not in the game; the launcher copies the chosen language's files over the game folder at Play (`.selfpack-lang` records which one is installed) and starts the game in a fresh process (the engine can't be started twice in one process). Until 2026-11-28 the game's settings panel had a Language button that wrote a wish to `.selfpack-want` and restarted through the launcher; it is gone.
 
 Unpacking replaces files that are already in the game folder when the APK's data changes (a stamp over the contents decides), except everything under `save/`.
+
+## Text and Sound packs (any game, chosen separately)
+
+Settings > **Game folders** shows, under each game's folder, **Text:** and **Sound:** with what the game uses now and a
+**Change** button (`SetupActivity.packRow`). The list offers *Original (game files)*, every pack added so far, **Add from a
+folder…**, **Add from a zip file…** and **Remove an added pack…**. The label reads the pack in the game folder first
+(`.pack-text` / `.pack-sound`), else what the older language machinery put there (the Russian translation, an imported
+dubbing, an HP2 edition, HP3's language), else *Original*. A choice is applied at once (a progress box) and again at every
+Play, so a game folder copied over again gets it back; the choice is `pack.<text|sound>.<game>` in the `setup` preferences.
+
+- **What a pack is** (`GamePacks`, plain `java.io`, tested by `android/tests/GamePacksTest.java`): the files of a translation or
+  a dubbing that differ from the game's, kept in `<files>/packs/<game>/<text|sound>/<id>/` (`pack.txt` with `label=` and `lang=`,
+  the files under `files/Sounds/…` or `files/System/…`). Importing keeps only what the game could load: a sound pack the
+  `.uax`/`.wav` files the game has under the same name and that differ, plus localized `name.<lang>_uax` (HP3's
+  `alldialog.rus_uax`); a text pack the three-letter text files (`HpMenu.rus`, `HpDialog.int`…) whose name the game's System
+  folder has in some language. `Default.ini`, DLLs, fonts (`SAPFont.*`) and everything else are left out. A folder may be the
+  files themselves or hold `Sounds` / `System` (also one level down, as a zip's wrapper folder does); the pack's language is
+  the commonest extension of its files. Zips are read without letting a path leave the folder.
+- **Applying** (`GamePacks.apply`): the files go over the game's (case of the game folder kept) after the originals they replace
+  are copied to `.pack-<kind>-backup/`; `.pack-<kind>.files` lists them so a file the game never had is deleted again, and
+  `.pack-<kind>` names the pack. *Original* (or another pack) puts the backup back first. A pack counts as current when every file is
+  in the game with the pack's size.
+- **Language** (`SetupActivity.applyPackLanguage`): a text pack with a language sets `Language=` in the ini files (HP1:
+  `Default.ini`/`SE-HP.ini`, HP2: `default.ini`/`SE-Game.ini`; `rus` also writes the Cyrillic-glyph marker) or HP3's
+  `.flipendo-language`; what was there is kept in `.pack-text-prev` and comes back with *Original*. A sound pack's language
+  goes to HP3's `.flipendo-voice-language` (the engine's `hp3_core::chosen_voice_language`; `HP3_VOICE_LANGUAGE` overrides it), so
+  the voices can differ from the texts. HP1 and HP2 read their dialogue from the files themselves.
+- **Only the launcher chooses.** The game's own settings panel has no Language row and no dubbing import any more (it
+  had them until 2026-11-28): text, sound and the self pack's languages are all set in Settings > Game folders. HP1 and HP2,
+  when the APK or the game folder carries several languages (self-pack editions, the Russian text, add-ons, HP2 editions), also get
+  a **Language** row there (texts and voices together, `SetupActivity.languageRow`); the choice is kept in `.flipendo-language`
+  (HP1's in `/sdcard/FlipendoHP`, HP2's in its folder) and goes into the game files at Play. No `.selfpack-want` wish exists any more.
 
 ## Texture packs (HD storybook pages, main menu art)
 
@@ -188,9 +220,31 @@ android/build-apk.sh --selfpack "C:/Games/HP" ... --textures texture-packs/esrga
 - `--textures <dir>`: a folder with a `Textures/` tree: the ESRGAN upscale pack for the Philosopher's Stone (2537 files, 1.25 GB) and the HD storybook pages (`Textures/StoryBookTest/Default/*.dds`).
 - `--menu-art <dir>`: the main menu upscale pack, one folder per language (`Textures/MenuArt/Logo1/2.dds`, and `moontitle1-6.dds` for the languages whose logo is part of the moon picture). The APK carries the English folder ("Harry Potter and the Philosopher's Stone" in the pack) and the Russian one.
 
-Both go into the APK as `assets/texpacks/` (`common/`, `menuart/en`, `menuart/ru`), not into the game data: the player may play from a folder they picked (`Game folders`), not the one the self pack unpacks into. `SetupActivity.applyTexturePacks` copies them into the folder in use on every launch where the APK's data or the language changed (`.flipendo-texpacks` records it), the menu art of the chosen language (`ru*` = Russian) replacing the other one's, so the Russian `moontitle*.dds` never show on the English menu. The launcher's **HD textures** checkbox (`hdTextures` in the `setup` preferences, on by default, shown only when the APK has `assets/texpacks`) switches the copy on and off. The texture overrides work on both renderers (the OpenGL ES device calls `HP1::LoadTextureOverride` in `GLUploadManager::UploadTexture` too); the log says `Texture overrides: N .dds files in <folder>`: 0 means the folder in use has none.
+Both go into the APK as `assets/texpacks/` (`common/`, `menuart/en`, `menuart/ru`), not into the game data: the player may play from a folder they picked (`Game folders`), not the one the self pack unpacks into. `SetupActivity.applyTexturePacks` copies them into the folder in use on every launch where the APK's data or the language changed (`.flipendo-texpacks` records it), the menu art of the chosen language (`ru*` = Russian) replacing the other one's, so the Russian `moontitle*.dds` never show on the English menu. The launcher's **HD textures** checkbox (`hdTextures` in the `setup` preferences, on by default, shown only when the APK has `assets/texpacks`) switches the copy on and off. HD textures are the Philosopher's Stone's only: the box, its hint and the zip link are hidden for HP2 and HP3, and an HP2 or HP3 launch never installs the packs. An APK without the packs shows the same box unticked and downloads them instead, see [HD textures from GitHub](#hd-textures-from-github-an-apk-without-the-packs). The texture overrides work on both renderers (the OpenGL ES device calls `HP1::LoadTextureOverride` in `GLUploadManager::UploadTexture` too); the log says `Texture overrides: N .dds files in <folder>`: 0 means the folder in use has none.
 
 `texture-packs/` is git-ignored: the packs are third-party works, never committed.
+
+### HD textures from GitHub (an APK without the packs)
+
+In an APK that does not carry the packs (the light build, and the self pack built without `--textures`) the **HD textures** box is shown for HP1 only, unticked. Ticking it asks, then downloads the pack once; Play puts it into the game, the box stays ticked afterwards and nothing is asked or fetched again.
+
+- **Tick.** `SetupActivity.downloadHd` reads the release's asset list (`Updater.hdAssets`), sums the sizes of the packs still missing and shows the size with a Wi-Fi note and **Download** / **Cancel**. A progress dialog with **Cancel** follows. Each zip goes to `files/hdpack/<name>` through `Updater.fetch`, which checks the size and the SHA-256 and leaves no `.part` file behind; the `<name>.sha256` sidecar is written only after the check, so a zip without its sidecar is never trusted. The free space must cover the download and about twice that unpacked, or nothing starts. A failed or cancelled download unticks the box and says why; there is no half state to clean up.
+- **Play.** `applyTexturePacks` unpacks every wanted pack that is not in the marker yet (`SetupActivity.installHdZips`, through the same `unpackTextureZip` the manual zip import uses), records it in `.flipendo-hd.list` in the game folder (`<asset name> <sha256>` per line, `HdPack`) and deletes the zip and its sidecar. The files are listed in `.flipendo-texpacks.list` like every texture pack, so unticking the box and pressing Play removes them, the marker and `files/hdpack`. What is missing at Play is fetched without a dialog, but only when a pack is already started (the menu art after a language switch); an empty download folder with no marker (a download that was killed) turns the box off and says so instead of starting 680 MB.
+- **Language.** The main zip is the same for everyone; the menu art follows the launcher's language the way the self pack's does (`ru*` gets `hp1-hd-menuart-ru.zip`, every other language `hp1-hd-menuart-en.zip`), and installing one replaces the other's marker line. Both menu-art zips are complete sets of `Textures/MenuArt/*.dds`, so a switch only overwrites.
+- **Choose a zip instead.** The link under the hint keeps the old way: a zip with a `Textures` tree from the file picker (`importTextureZip`, `hdZip` in the preferences). It wins over the download.
+- **No update of an installed pack.** A pack is identified by its file name; a refreshed pack is a later change (publish it under a new name, below).
+
+The assets are on the release **`hd-textures-hp1`** of `Ihor-Ihorevych/flipendo-droid`:
+
+| Asset | What it is |
+|---|---|
+| `hp1-hd-textures.zip` | the ESRGAN pack and the HD storybooks (`Textures/<package>/...`), about 680 MB |
+| `hp1-hd-menuart-en.zip` | the complete English set of `Textures/MenuArt/*.dds` |
+| `hp1-hd-menuart-ru.zip` | the complete Russian set of `Textures/MenuArt/*.dds` |
+
+The launcher reads each asset's SHA-256 from the `digest` field of the release API (`api.github.com/repos/Ihor-Ihorevych/flipendo-droid/releases`); an asset with no `digest` is refused, so check it is there after uploading. The tag never starts with `android-v`, so `UpdateRules.pick` skips it and the release is never offered as an app update (and it carries no APK). It is a pre-release.
+
+To publish a refreshed pack: zip it with the same layout (a `Textures/` tree; `.dds` only, other files are skipped; menu art complete per language), then `gh release upload hd-textures-hp1 <file> --repo Ihor-Ihorevych/flipendo-droid` (`--clobber` replaces an asset of the same name). A launcher that already installed a pack of that name keeps it, because the marker records only the name; to make installed phones fetch a refreshed pack the file needs a new name, which also needs the names in `HdPack` changed in a new app release. Redistribution of the third-party pack was confirmed by the project owner (2026-11-29).
 
 ## Camera cutout strip
 
@@ -216,7 +270,7 @@ Devil's Snare (`Lev5_Snare`) fixes the camera and aims with its own cursor; the 
 
 ## Look of the settings and the controls
 
-The settings panel is a card with three pages (tabs under the header): **Display** (render scale, subtitles and HUD size, field of view, FPS limit | First person, FPS counter), **Controls** (movement style, Auto jump, Invert wand, Control layout | **No cutscene skip**, **No quick save**) and **Game** (Language, Movement mod | Debug mode), with the Telegram channel, Renderer and Done at the bottom of every page. *No cutscene skip* hides the SKIP button and ignores hold-Y and Space during a cutscene; *No quick save* hides the save button (the book) and the pad's Y save, leaving the game's own save points (`noSkip`, `noQuickSave` in the `flipendo` preferences). The on-screen controls use the same colours: the settings, save (or SKIP in cutscenes) and menu buttons sit in one toolbar at the top right (30% visible), the arrows on one round pad, the wand and jump on dark discs that turn gold while pressed.
+The settings panel is a card with three pages (tabs under the header): **Display** (render scale, subtitles and HUD size, field of view, FPS limit | First person, FPS counter), **Controls** (movement style, Auto jump, Invert wand, Control layout | **No cutscene skip**, **No quick save**) and **Game** (Movement mod | Debug mode), with the Telegram channel, Renderer and Done at the bottom of every page. *No cutscene skip* hides the SKIP button and ignores hold-Y and Space during a cutscene; *No quick save* hides the save button (the book) and the pad's Y save, leaving the game's own save points (`noSkip`, `noQuickSave` in the `flipendo` preferences). The on-screen controls use the same colours: the settings, save (or SKIP in cutscenes) and menu buttons sit in one toolbar at the top right (30% visible), the arrows on one round pad, the wand and jump on dark discs that turn gold while pressed.
 
 The FPS counter (off by default) shows the frames the engine drew over the last half second next to the toolbar: the engine counts one per frame (`HP1::TickTouchDefaults`, `g_frameCount`) and the overlay reads it (`nativeFrameCount`).
 
@@ -382,15 +436,12 @@ returns no surface while it is gone, and `CommandBufferManager::SubmitCommands` 
 
 ### A dubbing from a folder (every APK)
 
-Settings > Language > **Добавить озвучку из папки…** opens the system folder picker. The player picks a dubbing's Sounds
-folder (or a folder with a Sounds folder inside, such as a localized install). `SetupActivity.importVoice` keeps the
-`.uax`/`.wav` files that the game has under the same name and that differ from it (for SoftClub's dubbing only
-`AllDialog.uax`) in the app's private files (`<files>/voices/custom/`, paths relative to Sounds); a folder without any of the
-game's sound files, or one identical to the game's, is turned down with a message. The language list then has
-**Русский (своя озвучка)** (`voice`): those voices and the Russian text translation. At start the launcher puts the files
-over the game folder's Sounds, the originals kept in `.voice-backup` (`.flipendo-voice` marks it installed); another
-language puts the originals back. A game folder copied over again gets the dubbing once more (size check). In a self pack
-the `voice` choice goes over the base edition.
+Settings > Game folders > the game's **Sound** row > **Add from a folder…** (or **Add from a zip file…**) imports a dubbing
+as a sound pack (see *Text and Sound packs*); the older route in the game's own settings (Language > "Добавить озвучку из
+папки…", `SetupActivity.importVoice`) is gone. A dubbing imported that way before stays in `<files>/voices/custom/` and is still
+listed as **Русский (своя озвучка)** (`voice`) in HP1's Language row: those voices and the Russian text translation. At start the
+launcher puts the files over the game folder's Sounds, the originals kept in `.voice-backup` (`.flipendo-voice` marks it
+installed); another language puts the originals back. A game folder copied over again gets the dubbing once more (size check).
 
 ## Android 10
 
@@ -521,8 +572,6 @@ button charges and casts, the jump button (right mouse) cycles the three spells,
   (`IniFile` narrows the UTF-16 ones, `UFont::ByteText`) because the Cyrillic is drawn per byte.
 - **Settings > Game folders** (start screen): the folder of each game, picked separately; the picked one wins over the default place
   (`/sdcard/FlipendoHP`, `/sdcard/FlipendoHP2`). Each game starts without the other's files and only unpacks its own self-pack data.
-- **Play the other game from inside a game** (Settings header, tap twice): the launcher starts the other game by itself; it sits in its own process with its
-  own copy of the preferences, so the choice travels in the intent (`game`), and HP2 gets its start choice written (a slot to load, or a new game).
 - **Invert wand:** flips the up/down aim of the wand button while the spell is held.
 - **Gamepad:** a cutscene is skipped by holding Y (0.7 s), not by A, LB or LT.
 - **HP2:** the SAVE button and Y save are back (`HP2::TickSave`). Challenge stars (Ch1Rictusempra...) add their time and the last one ends the lesson:
@@ -648,7 +697,7 @@ Merged with Flipendo again (upstream 47801a2: mod ids and `--mod` / `--no-mod` /
 
 ## 0.4.3
 
-- **HD textures (self pack):** the ESRGAN upscale pack for the Philosopher's Stone (walls, doors, characters, skins), the HD storybook pages (coloured again) and the upscaled main menu art, one set per language (English, Russian). They are drawn by the `texture-overrides` mod, now on both renderers (the OpenGL ES device calls the same hook as Vulkan) and in the folder the player actually plays from. The launcher has an **HD textures** checkbox (on by default, only in an APK that carries the packs); unticking it takes the files out of the game folder again (`.flipendo-texpacks.list`). Details: [Texture packs](#texture-packs-hd-storybook-pages-main-menu-art). The plain APK carries no packs (they are third-party works), but the same checkbox is there: ticking it opens the file picker for a **zip** of the pack (a `Textures/<package>/.../<name>.dds` tree, any folder depth above `Textures`), which is unpacked into the game folder on the next Play straight from the picker's stream (`SetupActivity.importTextureZip`; the choice is `hdZip` in the `setup` preferences, the files are listed in `.flipendo-texpacks.list`). Unticking it takes them out. Android can't read `.7z`, so repack the pack as a zip. A zip carries no per-language menu art: the pack's own `MenuArt` files apply to every language.
+- **HD textures (self pack):** the ESRGAN upscale pack for the Philosopher's Stone (walls, doors, characters, skins), the HD storybook pages (coloured again) and the upscaled main menu art, one set per language (English, Russian). They are drawn by the `texture-overrides` mod, now on both renderers (the OpenGL ES device calls the same hook as Vulkan) and in the folder the player actually plays from. The launcher has an **HD textures** checkbox (on by default, only in an APK that carries the packs); unticking it takes the files out of the game folder again (`.flipendo-texpacks.list`). Details: [Texture packs](#texture-packs-hd-storybook-pages-main-menu-art). The plain APK carries no packs (they are third-party works), but the same checkbox is there: ticking it opens the file picker for a **zip** of the pack (a `Textures/<package>/.../<name>.dds` tree, any folder depth above `Textures`), which is unpacked into the game folder on the next Play straight from the picker's stream (`SetupActivity.importTextureZip`; the choice is `hdZip` in the `setup` preferences, the files are listed in `.flipendo-texpacks.list`). Unticking it takes them out. Android can't read `.7z`, so repack the pack as a zip. A zip carries no per-language menu art: the pack's own `MenuArt` files apply to every language. (Since [0.9.5](#095) ticking the box downloads the pack instead; the picker is the **Choose a zip instead** link.)
 - **Black strip at the side on phones with a camera cutout** (landscape): the window now really asks to draw under the cutout (`FlipendoActivity.allowDrawUnderCutout`).
 - Georgian and Latvian for the launcher and the overlay (`Tr.java`).
 
@@ -666,3 +715,9 @@ Merged with Flipendo again (upstream e251a17: SurrealEngine c41d349e, the Free C
 ## 0.4.4C
 
 - **Chamber of Secrets started in the blue grid map (`startup.unr`) on New Game and Load** in 0.4.4 / 0.4.4A / 0.4.4B: the merge with upstream lost the `HP2::OpenStartMenu()` / `HP2::TickTouch()` calls in `Engine::Tick` (my hand merge of the new simulation-step loop in `Engine.cpp` silently did not match), so the launcher's `hp2_start.txt` was never read and the game never travelled to PrivetDr or the saved level. Restored inside the step loop (first step only), with the profiling scopes that were lost the same way.
+
+## 0.9.5
+
+- **HD textures download from the app (Philosopher's Stone only).** In an APK without the packs, ticking **HD textures** no longer opens the file picker: it asks, then downloads the ESRGAN pack and the HD storybooks (about 680 MB, once, with progress and Cancel) and the menu art of the launcher's language from the release `hd-textures-hp1` of this repository, checks their SHA-256, and puts them into the game on Play. After that the box stays ticked and nothing is asked or downloaded again; unticking it and pressing Play removes the files. A **Choose a zip instead** link under the hint keeps the old zip import. The box, hint and link are now shown for HP1 only (they were hidden for HP3 only): HP2 and HP3 launches never install the packs. Details and how to publish a pack: [HD textures from GitHub](#hd-textures-from-github-an-apk-without-the-packs). Not played on a phone yet.
+- **Unticking "HD textures" removes every installed file.** `.flipendo-texpacks.list` was read with `readSmallFile`, which returns only the first 64 bytes, so only the first one or two files of a pack were deleted; the whole list is read now (`GamePacks.readSmall`). The manual zip import appends to the list the same way instead of dropping its older lines.
+- New launcher texts for the download in every language (`Tr.java`).

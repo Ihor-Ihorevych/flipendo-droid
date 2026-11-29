@@ -714,7 +714,7 @@ public class SetupActivity extends Activity {
         slotsBox.addView(deleteSave, dsp);
         col.addView(slotsBox);
 
-        // the renderer and the HD textures are the SurrealEngine games' (HP1, HP2); HP3 has its own engine, the box hides for it
+        // the renderer is the SurrealEngine games' (HP1, HP2); HP3 has its own engine and the HD textures are HP1's, so both boxes hide for it
         engineOptions = new LinearLayout(this);
         engineOptions.setOrientation(LinearLayout.VERTICAL);
         col.addView(engineOptions);
@@ -768,9 +768,10 @@ public class SetupActivity extends Activity {
         remember.setPadding(dp(8), dp(4), dp(8), dp(4));
         engineOptions.addView(remember, rp);
 
-        // HD textures: the self pack carries the packs; any other APK asks for the pack's zip when the box is ticked (once)
+        // HD textures (HP1 only): the self pack carries the packs; any other APK offers to download them when the box is ticked
+        // (once, HdPack / downloadHd), with "Choose a zip instead" under the hint for a pack the player already has
         {
-            android.widget.CheckBox hd = new android.widget.CheckBox(this);
+            final android.widget.CheckBox hd = new android.widget.CheckBox(this);
             hd.setText(tr("HD textures"));
             hd.setTextColor(PARCHMENT);
             hd.setTextSize(14);
@@ -779,8 +780,10 @@ public class SetupActivity extends Activity {
             hd.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
                 public void onCheckedChanged(android.widget.CompoundButton b, boolean on) {
                     getSharedPreferences("setup", MODE_PRIVATE).edit().putBoolean(PREF_HD, on).apply();
-                    if (on && !carriesTexturePacks() && getSharedPreferences("setup", MODE_PRIVATE).getString(PREF_HD_ZIP, null) == null) {
-                        pickHdZip(b);
+                    // nothing carried, no zip chosen and nothing downloaded yet: offer the download (once; later ticks find hdReady)
+                    if (on && !carriesTexturePacks() && getSharedPreferences("setup", MODE_PRIVATE).getString(PREF_HD_ZIP, null) == null
+                            && !hdReady(chosenLanguage(SetupActivity.this))) {
+                        downloadHd(b);
                     }
                 }
             });
@@ -790,11 +793,32 @@ public class SetupActivity extends Activity {
             hdHint.setTextColor(INK_MUTED);
             hdHint.setTextSize(12);
             hdHint.setLineSpacing(0f, 1.15f);
-            hdHint.setText(tr(carriesTexturePacks() ? "Sharper walls, doors, characters, the main menu and the storybooks (ESRGAN upscale pack, about 1.3 GB on the phone). Needs a lot of memory: untick it if the game stutters or closes." : "Choose the zip of an HD texture pack (the ESRGAN upscale pack: a zip with a Textures folder in it). It is unpacked into the game folder on Play, about 1.3 GB; untick the box to take it out again."));
+            hdHint.setText(tr(carriesTexturePacks() ? "Sharper walls, doors, characters, the main menu and the storybooks (ESRGAN upscale pack, about 1.3 GB on the phone). Needs a lot of memory: untick it if the game stutters or closes." : "Sharper walls, doors, characters, the main menu and the storybooks (ESRGAN upscale pack). Ticking this downloads it from GitHub once, about 680 MB, and it takes about 1.3 GB on the phone; the textures are put in on Play. Untick the box to take them out again."));
             LinearLayout.LayoutParams hhp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             hhp.leftMargin = dp(8);
             engineOptions.addView(hdHint, hhp);
-            hdOptions = new android.view.View[] { hd, hdHint };
+            if (carriesTexturePacks()) {
+                hdOptions = new android.view.View[] { hd, hdHint };
+            } else {
+                // the pack as a zip the player already has, instead of the download (the way it worked before)
+                TextView hdPick = new TextView(this);
+                hdPick.setTextColor(INK_MUTED);
+                hdPick.setTextSize(12);
+                hdPick.setText(tr("Choose a zip instead"));
+                hdPick.setPadding(dp(10), dp(6), dp(10), dp(6));
+                hdPick.setBackground(roundedFocus(0x14FFFFFF, 14, 0x26FFFFFF));
+                hdPick.setFocusable(true);
+                hdPick.setOnClickListener(new android.view.View.OnClickListener() {
+                    public void onClick(android.view.View v) {
+                        pickHdZip(hd);
+                    }
+                });
+                LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                pp.leftMargin = dp(8);
+                pp.topMargin = dp(6);
+                engineOptions.addView(hdPick, pp);
+                hdOptions = new android.view.View[] { hd, hdHint, hdPick };
+            }
         }
         return col;
     }
@@ -817,6 +841,7 @@ public class SetupActivity extends Activity {
     }
 
     private void pickHdZip(final android.widget.CompoundButton box) {
+        hdBoxWas = box.isChecked(); // nothing picked: the box goes back to this, not to off (the link can be used with a pack installed)
         try {
             Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             pick.addCategory(Intent.CATEGORY_OPENABLE);
@@ -825,13 +850,14 @@ public class SetupActivity extends Activity {
             pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
             startActivityForResult(pick, REQUEST_PICK_HD);
         } catch (RuntimeException e) {
-            box.setChecked(false);
+            box.setChecked(hdBoxWas);
             android.widget.Toast.makeText(this, tr("No file picker on this phone"), android.widget.Toast.LENGTH_LONG).show();
         }
         hdBox = box;
     }
 
     private android.widget.CompoundButton hdBox;
+    private boolean hdBoxWas; // whether the HD box was ticked when the zip picker was opened
 
     private boolean carriesTexturePacks() {
         try {
@@ -840,6 +866,222 @@ public class SetupActivity extends Activity {
         } catch (IOException e) {
             return false;
         }
+    }
+
+    // ---- HD textures from GitHub (an APK without the packs; HP1 only) --------------------------------------------------
+    // Ticking the box downloads the packs of the release HdPack.TAG into files/hdpack/ (a <name>.sha256 beside each verified
+    // zip), Play unpacks them into the game folder and lists them in the marker, then deletes the zips. The rules of which
+    // pack a language needs and what the marker says are HdPack's (desktop tests).
+
+    /** The game folder's list of installed packs: one "<name> <sha256>" line per pack (HdPack). */
+    private static final String HD_MARKER = ".flipendo-hd.list";
+    /** The downloaded zips, in the app's own files folder (no permission needed, gone with the app). */
+    private static final String HD_DIR = "hdpack";
+    private volatile boolean hdCancelled; // the Cancel button of the download dialog: written on the UI thread, read in the download
+
+    private File hdDir() {
+        return new File(getFilesDir(), HD_DIR);
+    }
+
+    /** The marker of HP1's game folder in use, else of the default one (the folder is picked in Settings > Game folders). */
+    private File hdMarkerFile() {
+        File game = locateGame("hp1");
+        return new File(game != null ? game : new File(FlipendoActivity.GAME_DIR), HD_MARKER);
+    }
+
+    /** Nothing left to ask for: every pack this language needs is installed, or its verified zip is waiting for the next Play. */
+    private boolean hdReady(String language) {
+        for (String name : HdPack.notInstalled(HdPack.wantedNames(language), GamePacks.readText(hdMarkerFile()))) {
+            if (!new File(hdDir(), name).isFile() || !new File(hdDir(), name + ".sha256").isFile()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * The box was ticked in an APK without the packs: the release's files are looked up (a few KB of JSON) for their total size,
+     * which the confirmation dialog names, and then the zips are downloaded. Anything that goes wrong unticks the box again.
+     */
+    private void downloadHd(final android.widget.CompoundButton box) {
+        final String language = chosenLanguage(this);
+        say(tr("Looking for the HD textures") + "...", 0, 1);
+        new Thread(new Runnable() {
+            public void run() {
+                long bytes = 0;
+                String problem = null;
+                try {
+                    List<HdPack.Asset> assets = Updater.hdAssets();
+                    for (String name : hdMissing(language)) {
+                        HdPack.Asset a = HdPack.find(assets, name);
+                        if (a == null) {
+                            throw new IOException(tr("GitHub has no ") + name);
+                        }
+                        bytes += a.size;
+                    }
+                } catch (IOException | RuntimeException e) {
+                    problem = e.getMessage() != null ? e.getMessage() : e.toString();
+                }
+                final String error = problem;
+                final long total = bytes;
+                ui.post(new Runnable() {
+                    public void run() {
+                        boolean alive = hdAlive();
+                        if (alive) {
+                            say("", 0, 1);
+                        }
+                        if (error != null) {
+                            hdOff(box, tr("The HD textures could not be downloaded: ") + error, alive);
+                        } else if (alive) {
+                            askHdDownload(box, language, total);
+                        } else {
+                            hdOff(box, null, false); // the launcher is gone before the player could confirm: nothing was downloaded
+                        }
+                    }
+                });
+            }
+        }, "hd-assets").start();
+    }
+
+    /** The launcher this download started in is still on screen: only then may its dialog, box and toasts be touched (a rotation
+     *  during the minutes of a download makes a new activity and destroys this one). */
+    private boolean hdAlive() {
+        return !isFinishing() && !isDestroyed();
+    }
+
+    /**
+     * A download that did not deliver a pack: "HD textures" goes off in the preferences first, so a launcher recreated in the
+     * meantime builds its box from it and box and preference never disagree, and the box and the message are only touched while
+     * this launcher is alive. A null message says nothing (nothing was asked of the player yet).
+     */
+    private void hdOff(android.widget.CompoundButton box, String message, boolean alive) {
+        getSharedPreferences("setup", MODE_PRIVATE).edit().putBoolean(PREF_HD, false).apply();
+        if (!alive) {
+            return;
+        }
+        box.setChecked(false);
+        if (message != null) {
+            android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /** Zips (and sidecars) of packs the marker already lists: a process death between the marker write and the delete at the end
+     *  of the install left them behind, and they are hundreds of megabytes. */
+    private void sweepHdZips(String marker) {
+        File[] files = hdDir().listFiles();
+        for (int i = 0; files != null && i < files.length; i++) {
+            String name = files[i].getName();
+            if (name.endsWith(".sha256")) {
+                name = name.substring(0, name.length() - ".sha256".length());
+            }
+            List<String> one = new ArrayList<>();
+            one.add(name);
+            if (HdPack.notInstalled(one, marker).isEmpty()) { // the marker has a line for it: it is installed
+                files[i].delete();
+            }
+        }
+    }
+
+    /** The packs this language needs that are neither installed nor downloaded yet. */
+    private List<String> hdMissing(String language) {
+        List<String> missing = new ArrayList<>();
+        for (String name : HdPack.notInstalled(HdPack.wantedNames(language), GamePacks.readText(hdMarkerFile()))) {
+            if (!new File(hdDir(), name).isFile() || !new File(hdDir(), name + ".sha256").isFile()) {
+                missing.add(name);
+            }
+        }
+        return missing;
+    }
+
+    /** How much is downloaded, and that the textures go in on Play: never a download without this. */
+    private void askHdDownload(final android.widget.CompoundButton box, final String language, long bytes) {
+        android.content.DialogInterface.OnClickListener no = new android.content.DialogInterface.OnClickListener() {
+            public void onClick(android.content.DialogInterface d, int which) {
+                hdOff(box, null, true); // declined: the box goes back off, in the preferences too
+            }
+        };
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(tr("HD textures"))
+                .setMessage(tr("Download the HD textures from GitHub?") + "\n\n" + (bytes > 0 ? ((bytes + 524288) / 1048576) + " MB\n" : "")
+                        + tr("Wi-Fi is recommended. They are downloaded once and take about 1.3 GB on the phone; they are put into the game the next time you press Play."))
+                .setPositiveButton(tr("Download"), new android.content.DialogInterface.OnClickListener() {
+                    public void onClick(android.content.DialogInterface d, int which) {
+                        startHdDownload(box, language);
+                    }
+                })
+                .setNegativeButton(tr("Cancel"), no)
+                .setOnCancelListener(new android.content.DialogInterface.OnCancelListener() {
+                    public void onCancel(android.content.DialogInterface d) {
+                        hdOff(box, null, true);
+                    }
+                })
+                .show();
+    }
+
+    /** The download itself: a dialog with the megabytes so far and a Cancel button, the work on a worker thread (fetchHdZips). */
+    private void startHdDownload(final android.widget.CompoundButton box, final String language) {
+        hdCancelled = false;
+        final TextView text = new TextView(this);
+        text.setPadding(dp(24), dp(16), dp(24), dp(8));
+        text.setText(tr("Downloading") + "...");
+        final android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this)
+                .setTitle(tr("HD textures"))
+                .setView(text)
+                .setCancelable(false)
+                .setNegativeButton(tr("Cancel"), new android.content.DialogInterface.OnClickListener() {
+                    public void onClick(android.content.DialogInterface d, int which) {
+                        hdCancelled = true;
+                    }
+                }).show();
+        new Thread(new Runnable() {
+            public void run() {
+                String problem = null;
+                boolean ready = false;
+                try {
+                    fetchHdZips(language, new Updater.Progress() {
+                        private long shown;
+                        public boolean update(final long done, final long total) {
+                            long now = android.os.SystemClock.uptimeMillis();
+                            if (now - shown > 250) {
+                                shown = now;
+                                ui.post(new Runnable() {
+                                    public void run() {
+                                        text.setText(tr("Downloading") + " " + (done / 1048576) + (total > 0 ? " / " + (total / 1048576) : "") + " MB");
+                                    }
+                                });
+                            }
+                            return hdCancelled;
+                        }
+                    });
+                    // the packs are there and verified: a Cancel tapped in the last moment does not throw the download away
+                    ready = hdReady(language);
+                } catch (IOException | RuntimeException e) {
+                    problem = e.getMessage() != null ? e.getMessage() : e.toString();
+                }
+                final String error = problem;
+                final boolean done = ready;
+                ui.post(new Runnable() {
+                    public void run() {
+                        boolean alive = hdAlive(); // a rotation during the download: the dialog and the box belong to a dead activity
+                        if (alive) {
+                            dialog.dismiss();
+                        }
+                        if (error != null) {
+                            hdOff(box, tr("The HD textures could not be downloaded: ") + error, alive);
+                        } else if (!done) {
+                            hdOff(box, tr("The HD texture download was cancelled."), alive); // the only way out without an error
+                        } else {
+                            // the packs are waiting for the next Play: the preference says so even if this launcher is already gone
+                            getSharedPreferences("setup", MODE_PRIVATE).edit().putBoolean(PREF_HD, true).apply();
+                            if (alive) {
+                                android.widget.Toast.makeText(SetupActivity.this, tr("The HD textures are downloaded: press Play to put them into the game."),
+                                        android.widget.Toast.LENGTH_LONG).show();
+                            }
+                        }
+                    }
+                });
+            }
+        }, "hd-download").start();
     }
 
     /** Under the details, always in view: what the launcher is doing (unpacking, permissions) and its progress, then Play. */
@@ -927,7 +1169,7 @@ public class SetupActivity extends Activity {
 
     private android.view.View hp1Pill, hp2Pill, hp3Pill; // the covers
     private LinearLayout engineOptions; // the renderer and the HD textures
-    private android.view.View[] hdOptions; // the HD textures box and its hint (not for HP3)
+    private android.view.View[] hdOptions; // the HD textures box, its hint and the "Choose a zip instead" link (HP1 only)
     private LinearLayout slotsBox, slotsRow;
     private TextView deleteSave; // under the slots: deletes the selected saved game
     static final String PREF_START = "hp2Start"; // "new" or "load:N": what Play does in HP2
@@ -956,10 +1198,10 @@ public class SetupActivity extends Activity {
             styleCover(hp2Pill, "hp2".equals(game));
             styleCover(hp3Pill, "hp3".equals(game));
         }
-        // HP3 (its own engine) has the renderer choice but not the HD textures, which are SurrealEngine's
+        // the HD textures are HP1's: the packs are upscales of HP1's own textures, so the box is hidden for HP2 and for HP3
         if (hdOptions != null) {
             for (android.view.View v : hdOptions) {
-                v.setVisibility("hp3".equals(game) ? android.view.View.GONE : android.view.View.VISIBLE);
+                v.setVisibility("hp1".equals(game) ? android.view.View.VISIBLE : android.view.View.GONE);
             }
         }
         showRenderer(); // each game keeps its own renderer choice
@@ -2154,17 +2396,6 @@ public class SetupActivity extends Activity {
                 final boolean hp1 = "hp1".equals(chosen), hp2 = "hp2".equals(chosen);
                 boolean text = false;
                 if (hp1) {
-                    // the in-game language switch's wish becomes the choice
-                    File wish = new File(FlipendoActivity.GAME_DIR, LANG_WANT);
-                    String wished = readSmallFile(wish);
-                    if (wished != null && !wished.isEmpty()) {
-                        try {
-                            writeSmallFile(new File(FlipendoActivity.GAME_DIR, CHOSEN_LANG), wished);
-                        } catch (IOException e) {
-                            android.util.Log.e("flipendo", "could not keep the language choice: " + e);
-                        }
-                    }
-                    wish.delete();
                     text = languageHasText(SetupActivity.this, chosenLanguage(SetupActivity.this));
                     if (!text) {
                         // before a self pack puts its editions' files in: the originals the translation replaced go back first
@@ -2183,18 +2414,8 @@ public class SetupActivity extends Activity {
                 // the folder the player picked, else the default place (a self pack unpacks there)
                 File found = locateGame(chosen);
                 final String picked = getSharedPreferences("setup", MODE_PRIVATE).getString(gameDirKey(), null);
-                // HP2: the language the in-game switch wished for becomes the choice, then the language's files go in
+                // HP2: the language chosen in the launcher's game card (Settings > Game folders), then the language's files go in
                 if (found != null && hp2) {
-                    File wish2 = new File(found, LANG_WANT);
-                    String wished2 = readSmallFile(wish2);
-                    if (wished2 != null && !wished2.isEmpty()) {
-                        try {
-                            writeSmallFile(new File(found, CHOSEN_LANG), wished2);
-                        } catch (IOException e) {
-                            android.util.Log.e("flipendo", "could not keep the HP2 language choice: " + e);
-                        }
-                    }
-                    wish2.delete();
                     try {
                         applyHp2Language(found);
                     } catch (IOException e) {
@@ -2261,6 +2482,10 @@ public class SetupActivity extends Activity {
                         } catch (InterruptedException ignored) {
                         }
                     }
+                }
+                // the text and sound packs the player chose for this game (Settings > Game folders), over whatever the language machinery put in
+                if (found != null) {
+                    applyChosenPacks(found, chosen);
                 }
                 // the game's pictures (thumbnails, save snaps, textures) stay out of the phone's gallery
                 if (found != null) {
@@ -2873,6 +3098,15 @@ public class SetupActivity extends Activity {
         wp.topMargin = dp(6);
         row.addView(where, wp);
 
+        if (found != null) {
+            row.addView(packRow(game, GamePacks.TEXT, found), packRowParams());
+            row.addView(packRow(game, GamePacks.SOUND, found), packRowParams());
+            android.view.View language = languageRow(game, found);
+            if (language != null) {
+                row.addView(language, packRowParams());
+            }
+        }
+
         LinearLayout buttons = new LinearLayout(this);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
         TextView choose = pill(tr("Choose folder"), false, new android.view.View.OnClickListener() {
@@ -2901,6 +3135,404 @@ public class SetupActivity extends Activity {
         bp.topMargin = dp(10);
         row.addView(buttons, bp);
         return row;
+    }
+
+    // ---- Text and Sound of each game (GamePacks): shown in the folder settings, chosen from the games' own files, packs the
+    // player added from a folder or a zip, or the original ----
+    private static final int REQUEST_PACK_FOLDER = 41, REQUEST_PACK_ZIP = 42;
+    private String packGame, packKind; // what the folder or zip being picked is for
+
+    static String packPref(String game, String kind) {
+        return "pack." + kind + "." + game;
+    }
+
+    private LinearLayout.LayoutParams packRowParams() {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        p.topMargin = dp(8);
+        return p;
+    }
+
+    private String packKindName(String kind) {
+        return GamePacks.TEXT.equals(kind) ? tr("Text") : tr("Sound");
+    }
+
+    /**
+     * What a game folder uses now for its text or sound: an added pack, else what the older language machinery put there (the
+     * Russian translation, an imported dubbing, an HP2 edition, an HP3 language), else the game's own files.
+     */
+    private String currentPackLabel(String game, String kind, File gameDir) {
+        String id = GamePacks.installedId(gameDir, kind);
+        if (id != null) {
+            GamePacks.Pack p = GamePacks.find(getFilesDir(), game, kind, id);
+            return p != null ? p.label : id;
+        }
+        boolean text = GamePacks.TEXT.equals(kind);
+        String edition = "hp2".equals(game) ? readSmallFile(new File(gameDir, HP2_EDITION_MARKER)) : null;
+        if (edition != null && !edition.isEmpty()) {
+            return tr("Edition ") + edition;
+        }
+        if (text) {
+            String marker = readSmallFile(new File(gameDir, TEXT_MARKER));
+            if (marker != null && !marker.isEmpty()) {
+                return tr("Russian translation");
+            }
+            String lang = "hp3".equals(game) ? readSmallFile(new File(gameDir, CHOSEN_LANG))
+                    : readIniLanguage(systemDir(gameDir), "hp2".equals(game) ? "SE-Game.ini" : "SE-HP.ini");
+            if (lang != null && !lang.isEmpty() && !"int".equals(lang) && !"usa".equals(lang)) {
+                return lang.toUpperCase(java.util.Locale.ROOT);
+            }
+        } else {
+            if (new File(gameDir, VOICE_MARKER).exists()) {
+                return tr("Dubbing from a folder");
+            }
+            String voice = "hp3".equals(game) ? readSmallFile(new File(gameDir, ".flipendo-voice-language")) : null;
+            if (voice != null && !voice.isEmpty()) {
+                return voice.toUpperCase(java.util.Locale.ROOT);
+            }
+        }
+        return tr("Original (game files)");
+    }
+
+    /** One line of a game's card: "Text: Original" and a button that opens the list. */
+    private android.view.View packRow(final String game, final String kind, final File gameDir) {
+        LinearLayout line = new LinearLayout(this);
+        line.setOrientation(LinearLayout.HORIZONTAL);
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        TextView label = new TextView(this);
+        label.setTextColor(0xDDFFFFFF);
+        label.setTextSize(14);
+        label.setText(packKindName(kind) + ": " + currentPackLabel(game, kind, gameDir));
+        line.addView(label, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView change = pill(tr("Change"), false, new android.view.View.OnClickListener() {
+            public void onClick(android.view.View v) {
+                showPackChooser(game, kind, gameDir);
+            }
+        });
+        change.setTextSize(14);
+        change.setPadding(dp(16), dp(6), dp(16), dp(6));
+        line.addView(change);
+        return line;
+    }
+
+    /** The languages a game's own files and this APK offer (HP1: the self pack's editions, the Russian text, add-ons; HP2: editions), as {code, label}. */
+    private List<String[]> gameLanguages(String game, File gameDir) {
+        return "hp2".equals(game) ? readHp2Languages(gameDir) : "hp1".equals(game) ? readLanguages(this) : new ArrayList<String[]>();
+    }
+
+    private String chosenGameLanguage(String game, File gameDir) {
+        return "hp2".equals(game) ? chosenHp2Language(gameDir) : chosenLanguage(this);
+    }
+
+    /** "Language: English" with a Change button, for the games that carry several (texts and voices together); null when there is only one. */
+    private android.view.View languageRow(final String game, final File gameDir) {
+        final List<String[]> languages = gameLanguages(game, gameDir);
+        if (languages.size() < 2) {
+            return null;
+        }
+        String current = chosenGameLanguage(game, gameDir), name = current;
+        for (String[] l : languages) {
+            if (l[0].equals(current)) {
+                name = l[1];
+            }
+        }
+        LinearLayout line = new LinearLayout(this);
+        line.setOrientation(LinearLayout.HORIZONTAL);
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        TextView label = new TextView(this);
+        label.setTextColor(0xDDFFFFFF);
+        label.setTextSize(14);
+        label.setText(tr("Language") + ": " + name);
+        line.addView(label, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView change = pill(tr("Change"), false, new android.view.View.OnClickListener() {
+            public void onClick(android.view.View v) {
+                showLanguageChooser(game, gameDir, languages);
+            }
+        });
+        change.setTextSize(14);
+        change.setPadding(dp(16), dp(6), dp(16), dp(6));
+        line.addView(change);
+        return line;
+    }
+
+    /** The choice is kept as before (CHOSEN_LANG: HP1's in FlipendoHP, HP2's in its own folder) and goes into the game files at Play. */
+    private void showLanguageChooser(final String game, final File gameDir, final List<String[]> languages) {
+        String current = chosenGameLanguage(game, gameDir);
+        String[] items = new String[languages.size()];
+        for (int i = 0; i < items.length; i++) {
+            items[i] = (languages.get(i)[0].equals(current) ? "✓ " : "") + languages.get(i)[1];
+        }
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(tr("Language") + " · " + tr("Texts and voices"))
+                .setItems(items, new android.content.DialogInterface.OnClickListener() {
+                    public void onClick(android.content.DialogInterface d, int which) {
+                        try {
+                            File choice = "hp2".equals(game) ? new File(gameDir, CHOSEN_LANG) : new File(FlipendoActivity.GAME_DIR, CHOSEN_LANG);
+                            writeSmallFile(choice, languages.get(which)[0]);
+                            android.widget.Toast.makeText(SetupActivity.this, tr("The language goes into the game when you press Play"), android.widget.Toast.LENGTH_LONG).show();
+                        } catch (IOException e) {
+                            android.util.Log.e("flipendo", "could not keep the language choice: " + e);
+                        }
+                        showFolderSettings();
+                    }
+                })
+                .setNegativeButton(tr("Cancel"), null)
+                .show();
+    }
+
+    private void showPackChooser(final String game, final String kind, final File gameDir) {
+        final List<GamePacks.Pack> packs = GamePacks.list(getFilesDir(), game, kind);
+        String chosen = getSharedPreferences("setup", MODE_PRIVATE).getString(packPref(game, kind), "");
+        final List<String> items = new ArrayList<>();
+        items.add((chosen.isEmpty() ? "✓ " : "") + tr("Original (game files)"));
+        for (GamePacks.Pack p : packs) {
+            items.add((p.id.equals(chosen) ? "✓ " : "") + p.label);
+        }
+        final int addFolder = items.size();
+        items.add(tr("Add from a folder…"));
+        items.add(tr("Add from a zip file…"));
+        final int remove = items.size();
+        if (!packs.isEmpty()) {
+            items.add(tr("Remove an added pack…"));
+        }
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(packKindName(kind) + " · " + pick(game, "Harry Potter 1", "Harry Potter 2", "Harry Potter 3"))
+                .setItems(items.toArray(new String[0]), new android.content.DialogInterface.OnClickListener() {
+                    public void onClick(android.content.DialogInterface d, int which) {
+                        if (which == 0) {
+                            choosePack(game, kind, gameDir, "");
+                        } else if (which < addFolder) {
+                            choosePack(game, kind, gameDir, packs.get(which - 1).id);
+                        } else if (which == addFolder) {
+                            pickPackSource(game, kind, false);
+                        } else if (which == addFolder + 1) {
+                            pickPackSource(game, kind, true);
+                        } else if (which == remove) {
+                            showPackRemover(game, kind, gameDir, packs);
+                        }
+                    }
+                })
+                .setNegativeButton(tr("Cancel"), null)
+                .show();
+    }
+
+    private void showPackRemover(final String game, final String kind, final File gameDir, final List<GamePacks.Pack> packs) {
+        String[] names = new String[packs.size()];
+        for (int i = 0; i < names.length; i++) {
+            names[i] = packs.get(i).label;
+        }
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(tr("Remove an added pack…"))
+                .setItems(names, new android.content.DialogInterface.OnClickListener() {
+                    public void onClick(android.content.DialogInterface d, int which) {
+                        GamePacks.Pack p = packs.get(which);
+                        boolean inUse = p.id.equals(getSharedPreferences("setup", MODE_PRIVATE).getString(packPref(game, kind), ""));
+                        if (inUse) {
+                            getSharedPreferences("setup", MODE_PRIVATE).edit().putString(packPref(game, kind), "").apply();
+                            applyPackNow(game, kind, gameDir, p.id); // its files out of the game first
+                        } else {
+                            GamePacks.delete(getFilesDir(), game, kind, p.id);
+                            showFolderSettings();
+                        }
+                    }
+                })
+                .setNegativeButton(tr("Cancel"), null)
+                .show();
+    }
+
+    private void choosePack(String game, String kind, File gameDir, String id) {
+        getSharedPreferences("setup", MODE_PRIVATE).edit().putString(packPref(game, kind), id).apply();
+        applyPackNow(game, kind, gameDir, null);
+    }
+
+    private void pickPackSource(String game, String kind, boolean zip) {
+        packGame = game;
+        packKind = kind;
+        try {
+            if (zip) {
+                Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                pick.addCategory(Intent.CATEGORY_OPENABLE);
+                pick.setType("*/*");
+                pick.putExtra(Intent.EXTRA_MIME_TYPES, new String[] { "application/zip", "application/x-zip-compressed", "application/octet-stream" });
+                startActivityForResult(pick, REQUEST_PACK_ZIP);
+            } else {
+                startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), REQUEST_PACK_FOLDER);
+            }
+        } catch (RuntimeException e) {
+            android.widget.Toast.makeText(this, tr("No file picker on this phone"), android.widget.Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /** Reads what the player picked into a pack (off the UI thread), makes it the choice and puts it in the game. */
+    private void importPackFrom(final String game, final String kind, final String folder, final Uri zip) {
+        final File found = locateGame(game);
+        if (found == null) {
+            android.widget.Toast.makeText(this, tr("The game folder was not found"), android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
+        final android.app.AlertDialog busy = busyDialog(tr("Reading the pack…"));
+        new Thread(new Runnable() {
+            public void run() {
+                GamePacks.Imported result;
+                if (folder != null) {
+                    File dir = new File(folder);
+                    result = GamePacks.importFolder(getFilesDir(), game, kind, dir, found, dir.getName());
+                } else {
+                    try (InputStream in = getContentResolver().openInputStream(zip)) {
+                        String name = displayName(SetupActivity.this, zip);
+                        result = GamePacks.importZip(getFilesDir(), game, kind, in, found, name.replaceAll("(?i)\\.zip$", ""));
+                    } catch (IOException | RuntimeException e) {
+                        result = new GamePacks.Imported(null, "Could not read the zip: " + e.getMessage());
+                    }
+                }
+                final GamePacks.Imported done = result;
+                ui.post(new Runnable() {
+                    public void run() {
+                        busy.dismiss();
+                        if (done.pack == null) {
+                            android.widget.Toast.makeText(SetupActivity.this, tr(done.error), android.widget.Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        getSharedPreferences("setup", MODE_PRIVATE).edit().putString(packPref(game, kind), done.pack.id).apply();
+                        applyPackNow(game, kind, found, null);
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private android.app.AlertDialog busyDialog(String message) {
+        android.app.AlertDialog d = new android.app.AlertDialog.Builder(this).setMessage(message).setCancelable(false).create();
+        d.show();
+        return d;
+    }
+
+    /** Puts the chosen pack of a kind in the game folder now (so the label says what is in use); a pack to delete afterwards may be named. */
+    private void applyPackNow(final String game, final String kind, final File gameDir, final String deleteAfter) {
+        final android.app.AlertDialog busy = busyDialog(tr("Changing the files…"));
+        new Thread(new Runnable() {
+            public void run() {
+                String problem = null;
+                try {
+                    applyChosenPack(gameDir, game, kind, new GamePacks.Progress() {
+                        public void step(final String relative, final int done, final int total) {
+                            ui.post(new Runnable() {
+                                public void run() {
+                                    busy.setMessage(tr("Changing the files…") + " " + (done + 1) + " / " + total + "\n" + relative);
+                                }
+                            });
+                        }
+                    });
+                    if (deleteAfter != null) {
+                        GamePacks.delete(getFilesDir(), game, kind, deleteAfter);
+                    }
+                } catch (IOException e) {
+                    android.util.Log.e("flipendo", "changing the " + kind + " pack failed: " + e);
+                    problem = e.getMessage();
+                }
+                final String error = problem;
+                ui.post(new Runnable() {
+                    public void run() {
+                        busy.dismiss();
+                        if (error != null) {
+                            android.widget.Toast.makeText(SetupActivity.this, tr("Could not change the files: ") + error, android.widget.Toast.LENGTH_LONG).show();
+                        }
+                        showFolderSettings();
+                    }
+                });
+            }
+        }).start();
+    }
+
+    /** Both kinds, at Play: a game folder copied over again, or a pack the player chose in the game's list, gets its choice back. */
+    private void applyChosenPacks(File gameDir, String game) {
+        for (String kind : new String[] { GamePacks.TEXT, GamePacks.SOUND }) {
+            try {
+                applyChosenPack(gameDir, game, kind, new GamePacks.Progress() {
+                    public void step(String relative, int done, int total) {
+                        say(tr("Installing ") + (done + 1) + " / " + total + "\n" + relative, done, total);
+                    }
+                });
+            } catch (IOException e) {
+                android.util.Log.e("flipendo", "the " + kind + " pack failed: " + e);
+            }
+        }
+    }
+
+    /** Puts the pack the player chose for a game's text or sound in the game folder (none chosen and none there: nothing to do). */
+    private void applyChosenPack(File gameDir, String game, String kind, GamePacks.Progress progress) throws IOException {
+        String want = getSharedPreferences("setup", MODE_PRIVATE).getString(packPref(game, kind), "");
+        GamePacks.Pack pack = GamePacks.find(getFilesDir(), game, kind, want);
+        if (pack == null && GamePacks.installedId(gameDir, kind) == null) {
+            return;
+        }
+        GamePacks.apply(gameDir, getFilesDir(), game, kind, pack, progress);
+        applyPackLanguage(gameDir, game, kind, pack);
+    }
+
+    /**
+     * What the engine needs to know about a pack's language: the ini's Language= (HP1, HP2) or the file next to the game (HP3),
+     * the voices' own file for HP3 (hp3-engine, chosen_voice_language). A pack taken out gives back what it replaced.
+     */
+    private static void applyPackLanguage(File gameDir, String game, String kind, GamePacks.Pack pack) throws IOException {
+        if (GamePacks.SOUND.equals(kind)) {
+            if ("hp3".equals(game)) {
+                File voice = new File(gameDir, ".flipendo-voice-language");
+                if (pack != null && !pack.lang.isEmpty()) {
+                    writeSmallFile(voice, pack.lang);
+                } else {
+                    voice.delete();
+                }
+            }
+            return; // HP1 and HP2 read their dialogue from the files themselves
+        }
+        File system = systemDir(gameDir);
+        boolean hp3 = "hp3".equals(game), hp2 = "hp2".equals(game);
+        String[] inis = hp2 ? new String[] { "default.ini", "SE-Game.ini" } : new String[] { "Default.ini", "SE-HP.ini" };
+        File prev = new File(gameDir, ".pack-text-prev");
+        if (pack != null && !pack.lang.isEmpty()) {
+            boolean cyrillic = "rus".equals(pack.lang) && !hp3;
+            File marker = new File(gameDir, TEXT_MARKER);
+            if (!prev.exists()) {
+                String old = hp3 ? readSmallFile(new File(gameDir, CHOSEN_LANG)) : readIniLanguage(system, inis[1]);
+                if (old == null || old.isEmpty()) {
+                    old = hp3 ? "" : readIniLanguage(system, inis[0]);
+                }
+                boolean wrote = cyrillic && !marker.exists();
+                writeSmallFile(prev, "lang=" + (old == null ? "" : old) + "\nmarker=" + (wrote ? "1" : "0") + "\n");
+            }
+            if (hp3) {
+                writeSmallFile(new File(gameDir, CHOSEN_LANG), pack.lang);
+            } else {
+                writeIniLanguage(system, pack.lang, inis);
+                if (cyrillic && !marker.exists()) {
+                    writeSmallFile(marker, hp2 ? "hp2-rus" : TEXT_LANG); // the Cyrillic glyphs
+                }
+            }
+        } else if (prev.exists()) {
+            String old = "";
+            boolean marker = false;
+            for (String line : GamePacks.readText(prev).split("\r?\n")) {
+                if (line.startsWith("lang=")) {
+                    old = line.substring(5).trim();
+                } else if (line.equals("marker=1")) {
+                    marker = true;
+                }
+            }
+            if (hp3) {
+                File chosen = new File(gameDir, CHOSEN_LANG);
+                if (old.isEmpty()) {
+                    chosen.delete();
+                } else {
+                    writeSmallFile(chosen, old);
+                }
+            } else {
+                writeIniLanguage(system, old.isEmpty() ? "int" : old, inis);
+                if (marker) {
+                    new File(gameDir, TEXT_MARKER).delete();
+                }
+            }
+            prev.delete();
+        }
     }
 
     private boolean inFolderSettings;
@@ -3026,7 +3658,7 @@ public class SetupActivity extends Activity {
             Uri zip = resultCode == RESULT_OK && data != null ? data.getData() : null;
             if (zip == null) {
                 if (hdBox != null) {
-                    hdBox.setChecked(false); // nothing chosen: the box goes back to off
+                    hdBox.setChecked(hdBoxWas); // nothing chosen: the box goes back to what it was before the picker
                 }
                 return;
             }
@@ -3036,7 +3668,25 @@ public class SetupActivity extends Activity {
                 // all files access still lets the read work for this launch
             }
             getSharedPreferences("setup", MODE_PRIVATE).edit().putString(PREF_HD_ZIP, zip.toString()).putBoolean(PREF_HD, true).apply();
+            if (hdBox != null) {
+                hdBox.setChecked(true); // the zip was chosen with the "Choose a zip instead" link, the box still off
+            }
             android.widget.Toast.makeText(this, displayName(this, zip) + tr(" will be unpacked when you press Play"), android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (requestCode == REQUEST_PACK_FOLDER || requestCode == REQUEST_PACK_ZIP) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null && packGame != null) {
+                if (requestCode == REQUEST_PACK_ZIP) {
+                    importPackFrom(packGame, packKind, null, data.getData());
+                } else {
+                    String path = treeUriToPath(data.getData());
+                    if (path == null) {
+                        android.widget.Toast.makeText(this, tr("That place can't be read as a folder: pick one on the phone or an SD card"), android.widget.Toast.LENGTH_LONG).show();
+                    } else {
+                        importPackFrom(packGame, packKind, path, null);
+                    }
+                }
+            }
             return;
         }
         if (requestCode == REQUEST_PICK_HP1 || requestCode == REQUEST_PICK_HP2 || requestCode == REQUEST_PICK_HP3) {
@@ -3193,7 +3843,6 @@ public class SetupActivity extends Activity {
 
     static final String LANG_DIR = "langs";
     static final String LANG_MARKER = ".selfpack-lang"; // the language whose files are in the game folder
-    static final String LANG_WANT = ".selfpack-want";   // written by the in-game switch: the language to install next
     static final String MOD_DIR = "mods";
     static final String MOD_MARKER = ".selfpack-mod";       // the mod whose packages are in the System folder ("none": the originals)
     static final String MOD_WANT = ".selfpack-mod-want";    // written by the in-game switch: the mod to have next
@@ -3389,85 +4038,6 @@ public class SetupActivity extends Activity {
             f = findIgnoringCase(f, part);
         }
         return f;
-    }
-
-    /**
-     * Imports a dubbing from a folder: its Sounds folder (or the folder itself when it holds the sound files), keeping the
-     * files the game has under the same name and that differ from the game's. Returns null when it worked, else what is wrong.
-     */
-    static String importVoice(android.content.Context context, String folder, File gameDir) {
-        File source = new File(folder);
-        File inner = findIgnoringCase(source, "Sounds");
-        if (inner.isDirectory()) {
-            source = inner;
-        }
-        File sounds = gameDir != null ? soundsDir(gameDir) : null;
-        if (sounds == null || !sounds.isDirectory()) {
-            return tr("The game folder has no Sounds folder");
-        }
-        List<String> files = new ArrayList<>();
-        listFiles(source, "", files);
-        File voices = new File(context.getFilesDir(), VOICE_DIR);
-        File temp = new File(voices.getPath() + ".part");
-        deleteTree(temp);
-        temp.mkdirs();
-        int kept = 0, known = 0;
-        byte[] buffer = new byte[1 << 16];
-        try {
-            for (String relative : files) {
-                String lower = relative.toLowerCase();
-                if (!lower.endsWith(".uax") && !lower.endsWith(".wav")) {
-                    continue;
-                }
-                File original = findSound(sounds, relative);
-                if (!original.isFile()) {
-                    continue; // a sound the game doesn't have would never be loaded
-                }
-                known++;
-                File file = new File(source, relative);
-                if (file.length() == original.length() && sameContent(file, original, buffer)) {
-                    continue;
-                }
-                copyFile(file, new File(temp, relative), buffer);
-                kept++;
-            }
-            if (known == 0) {
-                return tr("No sound files of the game in ") + folder + tr(": choose the dubbing's Sounds folder (AllDialog.uax and the others)");
-            }
-            if (kept == 0) {
-                return tr("These sound files are the same as the game's: nothing to change");
-            }
-            deleteTree(voices);
-            voices.getParentFile().mkdirs();
-            if (!temp.renameTo(voices)) {
-                return tr("Could not keep the dubbing in the app's files");
-            }
-            return null;
-        } catch (IOException e) {
-            return tr("Could not read the folder: ") + e.getMessage();
-        } finally {
-            deleteTree(temp);
-        }
-    }
-
-    private static boolean sameContent(File a, File b, byte[] buffer) throws IOException {
-        byte[] other = new byte[buffer.length];
-        try (InputStream ia = new java.io.FileInputStream(a); InputStream ib = new java.io.FileInputStream(b)) {
-            while (true) {
-                int na = ia.read(buffer), nb = ib.read(other, 0, Math.max(na, 0));
-                if (na <= 0) {
-                    return nb <= 0;
-                }
-                if (na != nb) {
-                    return false; // short reads differ: treat as different (the copy is then just made)
-                }
-                for (int i = 0; i < na; i++) {
-                    if (buffer[i] != other[i]) {
-                        return false;
-                    }
-                }
-            }
-        }
     }
 
     /**
@@ -3912,65 +4482,190 @@ public class SetupActivity extends Activity {
      */
     private void importTextureZip(File gameDir, File marker, File manifest) throws IOException {
         String uriText = getSharedPreferences("setup", MODE_PRIVATE).getString(PREF_HD_ZIP, null);
-        if (uriText == null || ("zip:" + uriText).equals(readSmallFile(marker))) {
+        // the whole marker: a content:// URI is longer than the 64 bytes readSmallFile reads, so the zip would be unpacked again
+        // on every Play and the manifest would grow with it
+        if (uriText == null || ("zip:" + uriText).equals(GamePacks.readSmall(marker))) {
             return;
         }
         Uri uri = Uri.parse(uriText);
         File textures = findIgnoringCase(gameDir, "Textures");
         StringBuilder installed = new StringBuilder();
-        String old = readSmallFile(manifest);
-        if (old != null) {
-            installed.append(old);
-        }
-        byte[] buffer = new byte[1 << 20];
-        int count = 0;
+        appendManifest(manifest, installed);
+        int count;
         try (InputStream in = getContentResolver().openInputStream(uri)) {
             if (in == null) {
                 throw new IOException(tr("Could not open ") + displayName(this, uri));
             }
-            java.util.zip.ZipInputStream zip = new java.util.zip.ZipInputStream(new java.io.BufferedInputStream(in, 1 << 16));
-            java.util.zip.ZipEntry entry;
-            while ((entry = zip.getNextEntry()) != null) {
-                String[] parts = entry.getName().replace('\\', '/').split("/");
-                int at = -1;
-                for (int i = 0; i < parts.length - 1 && at < 0; i++) {
-                    if (parts[i].equalsIgnoreCase("Textures")) {
-                        at = i;
-                    }
-                }
-                // a .dds at least a package folder deep (Textures/<package>/.../<name>.dds)
-                if (entry.isDirectory() || at < 0 || parts.length - at < 3 || !parts[parts.length - 1].toLowerCase(java.util.Locale.ROOT).endsWith(".dds")) {
-                    continue;
-                }
-                StringBuilder relative = new StringBuilder();
-                for (int i = at + 1; i < parts.length; i++) {
-                    if (parts[i].isEmpty() || parts[i].equals("..")) {
-                        relative = null;
-                        break;
-                    }
-                    relative.append(i > at + 1 ? "/" : "").append(parts[i]);
-                }
-                if (relative == null) {
-                    continue;
-                }
-                say(tr("Installing textures ") + (count + 1) + "\n" + parts[parts.length - 1], count, count + 1);
-                File target = new File(textures, relative.toString());
-                target.getParentFile().mkdirs();
-                try (OutputStream os = new FileOutputStream(target)) {
-                    int n;
-                    while ((n = zip.read(buffer)) > 0) {
-                        os.write(buffer, 0, n);
-                    }
-                }
-                installed.append(textures.getName()).append('/').append(relative).append('\n');
-                count++;
-            }
+            count = unpackTextureZip(in, textures, installed);
+        } catch (IOException | RuntimeException e) {
+            saveManifest(manifest, installed); // half unpacked: what is already in the game folder stays removable
+            throw e;
         }
         if (count == 0) {
             throw new IOException(displayName(this, uri) + tr(" has no Textures folder with .dds files in it"));
         }
         writeSmallFile(manifest, installed.toString());
         writeSmallFile(marker, "zip:" + uriText);
+    }
+
+    /**
+     * The files one texture zip brings, into the game folder: every .dds at least a package folder below a Textures folder in it
+     * (Textures/&lt;package&gt;/.../&lt;name&gt;.dds) goes to &lt;textures&gt;/&lt;the rest of its path&gt;, and its path is added to
+     * {@code installed} (the manifest, so unticking the box takes the files out again). Returns how many files were written.
+     * Shared by the chosen-zip import and the downloaded packs; {@code in} stays the caller's to close.
+     */
+    private int unpackTextureZip(InputStream in, File textures, StringBuilder installed) throws IOException {
+        byte[] buffer = new byte[1 << 20];
+        int count = 0;
+        java.util.zip.ZipInputStream zip = new java.util.zip.ZipInputStream(new java.io.BufferedInputStream(in, 1 << 16));
+        java.util.zip.ZipEntry entry;
+        while ((entry = zip.getNextEntry()) != null) {
+            String[] parts = entry.getName().replace('\\', '/').split("/");
+            int at = -1;
+            for (int i = 0; i < parts.length - 1 && at < 0; i++) {
+                if (parts[i].equalsIgnoreCase("Textures")) {
+                    at = i;
+                }
+            }
+            // a .dds at least a package folder deep (Textures/<package>/.../<name>.dds)
+            if (entry.isDirectory() || at < 0 || parts.length - at < 3 || !parts[parts.length - 1].toLowerCase(java.util.Locale.ROOT).endsWith(".dds")) {
+                continue;
+            }
+            StringBuilder relative = new StringBuilder();
+            for (int i = at + 1; i < parts.length; i++) {
+                if (parts[i].isEmpty() || parts[i].equals("..")) {
+                    relative = null;
+                    break;
+                }
+                relative.append(i > at + 1 ? "/" : "").append(parts[i]);
+            }
+            if (relative == null) {
+                continue;
+            }
+            say(tr("Installing textures ") + (count + 1) + "\n" + parts[parts.length - 1], count, count + 1);
+            File target = new File(textures, relative.toString());
+            target.getParentFile().mkdirs();
+            try (OutputStream os = new FileOutputStream(target)) {
+                int n;
+                while ((n = zip.read(buffer)) > 0) {
+                    os.write(buffer, 0, n);
+                }
+            }
+            installed.append(textures.getName()).append('/').append(relative).append('\n');
+            count++;
+        }
+        return count;
+    }
+
+    /**
+     * Downloads the packs this language needs and does not have yet into hdDir(): the free space is checked against their total
+     * first (the zip plus about twice that unpacked), then each zip is fetched and verified against the checksum GitHub lists for
+     * it, and only then is that checksum written beside it as &lt;name&gt;.sha256 (so a zip without a sidecar is never installed).
+     * A pack GitHub lists without a checksum is refused. Returns early when {@code p} cancelled the download; blocks, so call it
+     * off the UI thread. Synchronized: the box's download and a Play pressed right after it must not write the same zip at once
+     * (whoever comes second finds the zip already there).
+     */
+    private synchronized void fetchHdZips(String language, Updater.Progress p) throws IOException {
+        List<String> missing = hdMissing(language);
+        if (missing.isEmpty()) {
+            return;
+        }
+        List<HdPack.Asset> assets = Updater.hdAssets();
+        File dir = hdDir();
+        if (!dir.isDirectory() && !dir.mkdirs()) {
+            throw new IOException("cannot make " + dir);
+        }
+        long bytes = 0;
+        for (String name : missing) {
+            HdPack.Asset a = HdPack.find(assets, name);
+            if (a == null) {
+                throw new IOException(tr("GitHub has no ") + name);
+            }
+            bytes += a.size;
+        }
+        if (!HdPack.enoughSpace(dir.getUsableSpace(), bytes)) {
+            throw new IOException(tr("Not enough free space on the phone: the HD textures need ") + ((bytes + 524288) / 1048576)
+                    + tr(" MB to download and about twice that unpacked."));
+        }
+        for (String name : missing) {
+            HdPack.Asset a = HdPack.find(assets, name);
+            if (a.sha256.isEmpty()) {
+                throw new IOException(tr("GitHub lists no checksum for ") + name);
+            }
+            File zip = new File(dir, name);
+            File sidecar = new File(dir, name + ".sha256");
+            sidecar.delete();
+            zip.delete(); // Updater.fetch moves the download into place: whatever is there has to go first
+            if (Updater.fetch(a.url, zip, a.size, a.sha256, p) == null) {
+                return; // cancelled; the partial file is already gone
+            }
+            writeSmallFile(sidecar, a.sha256);
+        }
+    }
+
+    /**
+     * Play: unpacks the downloaded zips the game folder's marker does not list yet, with the same unpacker the chosen zip goes
+     * through, writes each one's name and checksum into the marker and deletes the zip and its sidecar. A zip whose unpacking
+     * fails is kept and the marker keeps the packs that did go in, so the next Play tries that one again.
+     */
+    private void installHdZips(File gameDir, File manifest, String language) throws IOException {
+        File markerFile = new File(gameDir, HD_MARKER);
+        String marker = GamePacks.readText(markerFile);
+        sweepHdZips(marker);
+        File textures = findIgnoringCase(gameDir, "Textures");
+        for (String name : HdPack.notInstalled(HdPack.wantedNames(language), marker)) {
+            File zip = new File(hdDir(), name);
+            File sidecar = new File(hdDir(), name + ".sha256");
+            String sha = GamePacks.readSmall(sidecar);
+            if (!zip.isFile() || sha == null || sha.isEmpty()) {
+                continue; // not downloaded (or not verified): the box offers the download again
+            }
+            // the unpacked files land in the game folder, which is on another volume than files/hdpack: its own space is checked
+            // here, before a single file is written (the .dds files come out to about twice the zip)
+            long needed = 2 * zip.length();
+            if (gameDir.getUsableSpace() < needed) {
+                throw new IOException(((needed + 524288) / 1048576) + " MB "
+                        + tr("of free space is needed in the game folder for the HD textures."));
+            }
+            StringBuilder installed = new StringBuilder();
+            appendManifest(manifest, installed);
+            int count;
+            try (InputStream in = new java.io.FileInputStream(zip)) {
+                count = unpackTextureZip(in, textures, installed);
+            } catch (IOException | RuntimeException e) {
+                saveManifest(manifest, installed); // half unpacked: what is already in the game folder stays removable
+                throw e;
+            }
+            if (count == 0) {
+                throw new IOException(name + tr(" has no Textures folder with .dds files in it"));
+            }
+            writeSmallFile(manifest, installed.toString());
+            marker = HdPack.withInstalled(marker, name, sha);
+            writeSmallFile(markerFile, marker);
+            zip.delete();
+            sidecar.delete();
+        }
+    }
+
+    /** The manifest after a failed unpack: the files that did get written must stay listed, or unticking the box cannot remove
+     *  them. A manifest that cannot be written is not worth a second error on top of the first one. */
+    private static void saveManifest(File manifest, StringBuilder installed) {
+        try {
+            writeSmallFile(manifest, installed.toString());
+        } catch (IOException e) {
+            android.util.Log.e("flipendo", "could not write " + manifest + ": " + e);
+        }
+    }
+
+    /** The manifest as it is, so the files a new pack brings are added to it and not instead of it (whole file: it has a line per file). */
+    private static void appendManifest(File manifest, StringBuilder installed) {
+        String old = GamePacks.readText(manifest);
+        if (!old.isEmpty()) {
+            installed.append(old);
+            if (!old.endsWith("\n")) {
+                installed.append('\n');
+            }
+        }
     }
 
     /**
@@ -3989,25 +4684,56 @@ public class SetupActivity extends Activity {
         File manifest = new File(gameDir, ".flipendo-texpacks.list"); // the files put in, relative to the game folder
         boolean carried = !common.isEmpty() || !art.isEmpty();
         if (!carried && enabled) {
-            importTextureZip(gameDir, marker, manifest);
+            if (getSharedPreferences("setup", MODE_PRIVATE).getString(PREF_HD_ZIP, null) != null) {
+                importTextureZip(gameDir, marker, manifest); // a zip the player chose himself
+                return;
+            }
+            // the packs from GitHub: whatever is still missing is fetched (a switched language, zips cleared with the app's data),
+            // then unpacked. A failure goes to the caller, which shows it on the splash.
+            // The main pack is never fetched on its own here: a download that was interrupted (the process died) would otherwise
+            // turn into 680 MB nobody asked for. Only the small menu art is fetched silently; the big one needs the box's
+            // confirmation dialog, so the box goes off again and says so.
+            if (hdMissing(set).contains(HdPack.MAIN)) {
+                getSharedPreferences("setup", MODE_PRIVATE).edit().putBoolean(PREF_HD, false).apply();
+                throw new IOException(tr("The HD textures were not downloaded. Tick \"HD textures\" again to download them."));
+            }
+            fetchHdZips(set, new Updater.Progress() {
+                private long shown;
+                public boolean update(long done, long total) {
+                    long now = android.os.SystemClock.uptimeMillis();
+                    if (now - shown > 250) {
+                        shown = now;
+                        int mb = (int) (done / 1048576), all = (int) (total / 1048576);
+                        say(tr("Downloading the HD textures ") + mb + (all > 0 ? " / " + all : "") + " MB", mb, Math.max(all, 1));
+                    }
+                    return false;
+                }
+            });
+            installHdZips(gameDir, manifest, set);
             return;
         }
         if (!enabled) {
-            // switched off: what was put in comes out again
-            String list = readSmallFile(manifest);
-            if (list != null) {
-                String[] lines = list.split("\n");
-                int n = 0;
-                for (String relative : lines) {
-                    say(tr("Removing the HD textures ") + (n + 1) + " / " + lines.length, n, lines.length);
-                    if (!relative.isEmpty()) {
-                        new File(gameDir, relative).delete();
+            // switched off: what was put in comes out again, and the downloaded packs go with it. Under the lock fetchHdZips
+            // holds, so a download the player cancelled but which is still finishing its file cannot write a zip into the
+            // folder being emptied (cancel, untick, Play).
+            synchronized (this) {
+                new File(gameDir, HD_MARKER).delete();
+                deleteTree(hdDir());
+                String list = GamePacks.readSmall(manifest);
+                if (list != null) {
+                    String[] lines = list.split("\n");
+                    int n = 0;
+                    for (String relative : lines) {
+                        say(tr("Removing the HD textures ") + (n + 1) + " / " + lines.length, n, lines.length);
+                        if (!relative.isEmpty()) {
+                            new File(gameDir, relative).delete();
+                        }
+                        n++;
                     }
-                    n++;
                 }
+                manifest.delete();
+                marker.delete();
             }
-            manifest.delete();
-            marker.delete();
             return;
         }
         // done already for this APK's data and this language (the assets are compressed: no cheap size check per file)
@@ -4156,7 +4882,7 @@ public class SetupActivity extends Activity {
     /**
      * Self pack: puts the game data in place. The files that all languages share are unpacked when the APK's data changes
      * (they replace what is there, but never the saves); the language files are copied when the wanted language is not the
-     * installed one (the in-game language switch writes the wish to LANG_WANT).
+     * installed one (the launcher's game card writes the choice, CHOSEN_LANG).
      */
     /** A self pack that carries Harry Potter 2 (assets/hp2data) unpacks it into FlipendoHP2 once, when the data changes (its stamp);
      *  the player's saves are never replaced. */

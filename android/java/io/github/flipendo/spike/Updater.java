@@ -32,6 +32,9 @@ final class Updater {
     static final String REPO = "Ihor-Ihorevych/flipendo-droid";
     private static final String RELEASES_URL = "https://api.github.com/repos/" + REPO + "/releases?per_page=20";
     private static final int TIMEOUT_MS = 12000;
+    /** A download waits longer than the API calls for the next bytes, and is picked up again when they never come. */
+    private static final int DOWNLOAD_READ_TIMEOUT_MS = 60000;
+    private static final int RETRIES = 3;
 
     /** Receives the download's progress; returning true cancels it. */
     interface Progress {
@@ -81,6 +84,28 @@ final class Updater {
         return out;
     }
 
+    /** The files of the HD texture release (HdPack.TAG): name, download URL, size and SHA-256 of each. */
+    static List<HdPack.Asset> hdAssets() throws IOException {
+        String json = httpGet("https://api.github.com/repos/" + REPO + "/releases/tags/" + HdPack.TAG);
+        List<HdPack.Asset> out = new ArrayList<>();
+        try {
+            JSONArray assets = new JSONObject(json).optJSONArray("assets");
+            for (int i = 0; assets != null && i < assets.length(); i++) {
+                JSONObject a = assets.getJSONObject(i);
+                HdPack.Asset asset = new HdPack.Asset();
+                asset.name = a.optString("name", "");
+                asset.url = a.optString("browser_download_url", "");
+                asset.size = a.optLong("size", 0);
+                String digest = a.optString("digest", ""); // "sha256:<hex>"
+                asset.sha256 = digest.startsWith("sha256:") ? digest.substring(7).toLowerCase(java.util.Locale.ROOT) : "";
+                out.add(asset);
+            }
+        } catch (JSONException e) {
+            throw new IOException("GitHub answered something else than a release", e);
+        }
+        return out;
+    }
+
     /** Downloads the release's APK into the app's cache and checks it; null when {@code progress} cancelled it. */
     static File download(Context context, UpdateRules.Candidate release, Progress progress) throws IOException {
         File dir = new File(context.getCacheDir(), "update");
@@ -89,42 +114,8 @@ final class Updater {
             throw new IOException("cannot make " + dir);
         }
         File target = new File(dir, "flipendo-droid-" + release.version() + ".apk");
-        File part = new File(dir, target.getName() + ".part");
-        HttpURLConnection c = open(release.apkUrl);
-        MessageDigest sha;
-        try {
-            sha = MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException e) {
-            throw new IOException(e);
-        }
-        long total = c.getContentLengthLong() > 0 ? c.getContentLengthLong() : release.size;
-        long done = 0;
-        try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(part)) {
-            byte[] buf = new byte[64 * 1024];
-            int n;
-            while ((n = in.read(buf)) > 0) {
-                out.write(buf, 0, n);
-                sha.update(buf, 0, n);
-                done += n;
-                if (progress != null && progress.update(done, total)) {
-                    part.delete();
-                    return null;
-                }
-            }
-        } finally {
-            c.disconnect();
-        }
-        if (total > 0 && done != total) {
-            part.delete();
-            throw new IOException("the download ended early (" + done + " of " + total + " bytes)");
-        }
-        String got = hex(sha.digest());
-        if (!release.sha256.isEmpty() && !release.sha256.equals(got)) {
-            part.delete();
-            throw new IOException("the downloaded file does not match the checksum GitHub lists for it");
-        }
-        if (!part.renameTo(target)) {
-            throw new IOException("cannot move the download into place");
+        if (fetch(release.apkUrl, target, release.size, release.sha256, progress) == null) {
+            return null;
         }
         if (!sameSigner(context, target)) {
             target.delete();
@@ -132,6 +123,80 @@ final class Updater {
                     + "Uninstall Flipendo first (the games and saves on the phone stay), then install the update from GitHub."));
         }
         return target;
+    }
+
+    /**
+     * Downloads {@code url} to {@code target} through "<target>.part" and checks it: the byte count against the length the
+     * server (or else {@code size}) names, and the SHA-256 against {@code sha256} (skipped only when that is empty).
+     * Returns null when {@code progress} cancelled it. Any failure or cancel removes the partial file.
+     *
+     * A connection that breaks or stalls while the body is coming in is picked up again where it stopped (Range), up to
+     * RETRIES times: 700 MB over a mobile connection are minutes in which that happens. A server that ignores the Range header
+     * starts the file over (HdPack.resumeFrom). A wrong checksum, a short file and a cancel are final, as before.
+     */
+    static File fetch(String url, File target, long size, String sha256, Progress progress) throws IOException {
+        File parent = target.getParentFile();
+        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
+            throw new IOException("cannot make " + parent);
+        }
+        File part = new File(target.getPath() + ".part");
+        part.delete(); // every call starts a fresh download; only the retries below carry on from what they wrote
+        boolean ok = false;
+        try {
+            MessageDigest sha = newDigest();
+            long total = size;
+            long done = 0;
+            for (int attempt = 0; ; attempt++) {
+                HttpURLConnection c = null;
+                try {
+                    c = open(url, done, DOWNLOAD_READ_TIMEOUT_MS);
+                    long from = HdPack.resumeFrom(c.getResponseCode(), done);
+                    if (from < done) {
+                        sha = newDigest(); // the whole file is coming again: the bytes so far count for nothing
+                        done = 0;
+                    }
+                    total = HdPack.totalFrom(c.getContentLengthLong(), from, total);
+                    try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(part, from > 0)) {
+                        byte[] buf = new byte[64 * 1024];
+                        int n;
+                        while ((n = in.read(buf)) > 0) {
+                            out.write(buf, 0, n);
+                            sha.update(buf, 0, n);
+                            done += n;
+                            if (progress != null && progress.update(done, total)) {
+                                return null;
+                            }
+                        }
+                    }
+                    break; // the body ended: the checks below say whether it is whole
+                } catch (IOException e) {
+                    if (done == 0 || attempt >= RETRIES) {
+                        throw e; // nothing to carry on from, or tried often enough
+                    }
+                    truncate(part, done); // the file holds exactly what the digest has seen, and that is where it goes on
+                } finally {
+                    if (c != null) {
+                        c.disconnect();
+                    }
+                }
+            }
+            if (total > 0 && done != total) {
+                throw new IOException("the download ended early (" + done + " of " + total + " bytes)");
+            }
+            String got = hex(sha.digest());
+            if (!sha256.isEmpty() && !sha256.equals(got)) {
+                throw new IOException("the downloaded file does not match the checksum GitHub lists for it");
+            }
+            if (!part.renameTo(target)) {
+                throw new IOException("cannot move the download into place");
+            }
+            ok = true;
+            return target;
+        } finally {
+            if (!ok) {
+                part.delete();
+            }
+        }
     }
 
     /**
@@ -197,18 +262,48 @@ final class Updater {
     }
 
     private static HttpURLConnection open(String url) throws IOException {
+        return open(url, 0, TIMEOUT_MS);
+    }
+
+    /**
+     * A connection to GitHub. {@code from} above zero asks for the rest of the file from that byte on (Range), and then 206 is
+     * as good an answer as 200 (which means the header was ignored); without it only 200 is taken, as before.
+     */
+    private static HttpURLConnection open(String url, long from, int readTimeoutMs) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(TIMEOUT_MS);
-        c.setReadTimeout(TIMEOUT_MS);
+        c.setReadTimeout(readTimeoutMs);
         c.setInstanceFollowRedirects(true);
         c.setRequestProperty("User-Agent", "Flipendo-Updater");
         c.setRequestProperty("Accept", "application/vnd.github+json");
+        if (from > 0) {
+            c.setRequestProperty("Range", "bytes=" + from + "-");
+        }
         int code = c.getResponseCode();
-        if (code != HttpURLConnection.HTTP_OK) {
+        if (code != HttpURLConnection.HTTP_OK && !(from > 0 && code == HttpURLConnection.HTTP_PARTIAL)) {
             c.disconnect();
             throw new IOException("GitHub answered " + code);
         }
         return c;
+    }
+
+    private static MessageDigest newDigest() throws IOException {
+        try {
+            return MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IOException(e);
+        }
+    }
+
+    /** Cuts the partial download back to the bytes the digest has seen, so the two agree before the download goes on. */
+    private static void truncate(File file, long length) {
+        try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(file, "rw")) {
+            if (raf.length() > length) {
+                raf.setLength(length);
+            }
+        } catch (IOException e) {
+            // the next write appends to whatever is there; the size and checksum checks have the last word
+        }
     }
 
     private static String httpGet(String url) throws IOException {

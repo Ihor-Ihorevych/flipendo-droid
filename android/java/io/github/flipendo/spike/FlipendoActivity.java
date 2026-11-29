@@ -155,18 +155,6 @@ public class FlipendoActivity extends SDLActivity {
         if (save) saveScales();
     }
 
-    /**
-     * Switches the game's language (voices, fonts, texts): the wish goes into a file, the launcher (SetupActivity, in its own
-     * process) is started, and this process, with the engine in it, is killed so the game starts again from nothing.
-     */
-    void switchLanguage(String code) {
-        if (SetupActivity.isHp2Folder(gameDir())) {
-            restartWithIn(new File(gameDir()), SetupActivity.LANG_WANT, code); // HP2 keeps its own choice, in its folder
-            return;
-        }
-        restartWith(SetupActivity.LANG_WANT, code);
-    }
-
     static final String GRAPHICS_FIX_FILE = "/sdcard/FlipendoHP/.flipendo-gltest"; // read by the OpenGL scene shader (GLRenderDevice.cpp)
 
     /**
@@ -254,52 +242,10 @@ public class FlipendoActivity extends SDLActivity {
         }
     }
 
-    private static final int REQUEST_VOICE_DIR = 12;
-
-    /** Lets the player pick a dubbing's folder (its Sounds folder, or a game folder with one) with the system folder picker. */
-    void pickVoiceFolder() {
-        try {
-            startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), REQUEST_VOICE_DIR);
-        } catch (RuntimeException e) {
-            android.widget.Toast.makeText(this, tr("No folder picker on this phone"), android.widget.Toast.LENGTH_LONG).show();
-        }
-    }
-
-    /** The picked dubbing folder is imported (SetupActivity.importVoice) off the UI thread; then the game restarts with it. */
-    private void importVoiceFolder(Uri tree) {
-        final String folder = SetupActivity.treeUriToPath(tree);
-        if (folder == null) {
-            android.widget.Toast.makeText(this, tr("That place can't be read as a folder: pick a folder in the phone's storage"),
-                    android.widget.Toast.LENGTH_LONG).show();
-            return;
-        }
-        android.widget.Toast.makeText(this, tr("Importing the dubbing..."), android.widget.Toast.LENGTH_SHORT).show();
-        new Thread(new Runnable() {
-            public void run() {
-                final String problem = SetupActivity.importVoice(FlipendoActivity.this, folder, new File(gameDir()));
-                runOnUiThread(new Runnable() {
-                    public void run() {
-                        if (problem != null) {
-                            android.util.Log.w("flipendo", "dubbing import: " + problem);
-                            android.widget.Toast.makeText(FlipendoActivity.this, problem, android.widget.Toast.LENGTH_LONG).show();
-                            return;
-                        }
-                        android.widget.Toast.makeText(FlipendoActivity.this, tr("Dubbing imported: restarting with it"), android.widget.Toast.LENGTH_SHORT).show();
-                        switchLanguage(SetupActivity.VOICE_LANG);
-                    }
-                });
-            }
-        }).start();
-    }
-
     /** The picked mod is imported (SetupActivity.importMod) off the UI thread; when it worked the game restarts with it. */
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQUEST_VOICE_DIR && resultCode == RESULT_OK && data != null && data.getData() != null) {
-            importVoiceFolder(data.getData());
-            return;
-        }
         if (requestCode != REQUEST_MOD_FILE || resultCode != RESULT_OK || data == null) {
             return;
         }
@@ -1029,20 +975,6 @@ public class FlipendoActivity extends SDLActivity {
             }
         }
 
-        // Languages carried by this APK ({code, label}) and the Language button, which opens them as a list; its last row
-        // adds a dubbing from a folder (ADD_VOICE, not a language)
-        static final String ADD_VOICE = "+voice";
-        final java.util.List<String[]> languages = isHp2Game()
-                ? SetupActivity.readHp2Languages(new File(((FlipendoActivity) getContext()).gameDir()))
-                : withAddVoice(SetupActivity.readLanguages(getContext()));
-
-        java.util.List<String[]> withAddVoice(java.util.List<String[]> list) {
-            // the dubbing import is HP1's (its Sounds folder); HP2 takes its texts from its own harry2 folder
-            if (!SetupActivity.isHp2Folder(((FlipendoActivity) getContext()).gameDir())) {
-        list.add(new String[] { ADD_VOICE, SetupActivity.hasImportedVoice(getContext()) ? "Другая озвучка из папки…" : "Добавить озвучку из папки…" });
-            }
-            return list;
-        }
         final String appVersion = LogReport.version(getContext()); // in the settings header
         private Boolean hp2Game;
 
@@ -1055,105 +987,6 @@ public class FlipendoActivity extends SDLActivity {
             if (hp2Game == null) hp2Game = SetupActivity.isHp2Folder(((FlipendoActivity) getContext()).gameDir());
             return hp2Game;
         }
-        boolean langListOpen;       // the list over the settings panel
-        int langFocus = -1;         // the row the pad is on
-        final java.util.List<android.graphics.RectF> langRows = new java.util.ArrayList<>();
-        final android.graphics.RectF langPanel = new android.graphics.RectF();
-        float langTitleY, langHintY;
-
-        String currentLanguage() {
-            if (isHp2Game()) return SetupActivity.chosenHp2Language(new File(((FlipendoActivity) getContext()).gameDir()));
-            return SetupActivity.chosenLanguage(getContext());
-        }
-
-        int languageIndex(String code) {
-            for (int i = 0; i < languages.size(); i++) {
-                if (languages.get(i)[0].equals(code)) return i;
-            }
-            return 0;
-        }
-
-        /** The Language row: opens the list of languages, the pad on the current one. */
-        void languageTap() {
-            langListOpen = true;
-            langFocus = languageIndex(currentLanguage());
-            layoutLanguageList();
-            invalidate();
-        }
-
-        /** A language picked from the list: another one restarts the game in it; the current one just closes the list. */
-        void pickLanguage(int index) {
-            langListOpen = false;
-            invalidate();
-            if (index >= 0 && index < languages.size() && ADD_VOICE.equals(languages.get(index)[0])) {
-                ((FlipendoActivity) getContext()).pickVoiceFolder();
-                return;
-            }
-            if (index >= 0 && index < languages.size() && index != languageIndex(currentLanguage())) {
-                ((FlipendoActivity) getContext()).switchLanguage(languages.get(index)[0]);
-            }
-        }
-
-        /** The list's card: centred on the settings panel, one row per language, as tall as the rows need (at most the panel). */
-        void layoutLanguageList() {
-            float h = lh;
-            int n = languages.size();
-            float rowH = languageBtn.isEmpty() ? 0.11f * h : languageBtn.height();
-            float gap = 0.2f * rowH, titleH = 1.3f * rowH, hintH = 0.9f * rowH;
-            float avail = panel.height() - 0.04f * h;
-            float need = titleH + n * rowH + (n - 1) * gap + hintH;
-            if (need > avail) {
-                float k = avail / need;
-                rowH *= k; gap *= k; titleH *= k; hintH *= k;
-                need = avail;
-            }
-            float pw = Math.min(panel.width() - 0.04f * h, Math.max(colR1 - colR0, 0.5f * panel.width()));
-            float pad = 0.05f * pw;
-            langPanel.set(panel.centerX() - pw / 2f, panel.centerY() - need / 2f, panel.centerX() + pw / 2f, panel.centerY() + need / 2f);
-            langTitleY = langPanel.top + 0.62f * titleH;
-            langRows.clear();
-            float y = langPanel.top + titleH;
-            for (int i = 0; i < n; i++) {
-                langRows.add(new android.graphics.RectF(langPanel.left + pad, y, langPanel.right - pad, y + rowH));
-                y += rowH + gap;
-            }
-            langHintY = y - gap + 0.55f * hintH;
-        }
-
-        void drawLanguageList(Canvas c) {
-            if (!langListOpen || !settingsOpen) return;
-            layoutLanguageList();
-            float u = lu;
-            setPaintSizes(lu);
-            fill.setColor(0x99000000);
-            c.drawRect(0, 0, getWidth(), getHeight(), fill);
-            float r = 0.03f * u;
-            fill.setColor(CARD);
-            c.drawRoundRect(langPanel, r, r, fill);
-            line.setColor(0x55FFFFFF);
-            line.setStrokeWidth(2f);
-            c.drawRoundRect(langPanel, r, r, line);
-            float x0 = langRows.get(0).left;
-            fill.setColor(GOLD);
-            c.drawRoundRect(x0, langTitleY - 0.04f * lh, x0 + 0.008f * u, langTitleY + 0.005f * lh, 4f, 4f, fill);
-            titlePaint.setTextAlign(Paint.Align.LEFT);
-            c.drawText(tr("Language"), x0 + 0.025f * u, langTitleY, titlePaint);
-            int current = languageIndex(currentLanguage());
-            for (int i = 0; i < langRows.size(); i++) {
-                android.graphics.RectF row = langRows.get(i);
-                boolean on = i == current;
-                drawRowBase(c, row, on);
-                rowPaint.setTextAlign(Paint.Align.LEFT);
-                c.drawText(languages.get(i)[1], row.left + rowPad(row), row.centerY() + rowPaint.getTextSize() * 0.35f, rowPaint);
-                valuePaint.setTextAlign(Paint.Align.RIGHT);
-                c.drawText(on ? tr("✓ Current") : ADD_VOICE.equals(languages.get(i)[0]) ? tr("Choose folder  ›") : tr("Restart in it  ›"), row.right - rowPad(row), row.centerY() + valuePaint.getTextSize() * 0.35f, valuePaint);
-                if (padActive && i == langFocus) drawPadFocus(c, row);
-            }
-            subPaint.setTextAlign(Paint.Align.CENTER);
-            c.drawText(tr("Picking another language restarts the game (unsaved progress is lost)"), langPanel.centerX(), langHintY, subPaint);
-            subPaint.setTextAlign(Paint.Align.LEFT);
-        }
-
         // The movement mod (AdamJD): a replacement for the game's scripts that the APK can carry (self pack with --mod). While it is
         // installed the wand is aimed with a stick on the right (in the mod, holding CAST aims and lets the camera move).
         final java.util.List<String[]> mods = SetupActivity.readMods(getContext());
@@ -1180,28 +1013,6 @@ public class FlipendoActivity extends SDLActivity {
 
         String rendererLabel(boolean gl) {
             return gl ? "OpenGL ES" : "Vulkan";
-        }
-
-        boolean switchAsk;
-        long switchAskTime;
-
-        /** The other game, from inside this one: the first tap asks, the second (within 5 s) restarts the engine into it by itself. */
-        void switchGameTap() {
-            long now = android.os.SystemClock.uptimeMillis();
-            if (switchAsk && now - switchAskTime < 5000) {
-                switchAsk = false;
-                // the launcher starts the other game without waiting for Play
-                ((FlipendoActivity) getContext()).restartWithGame(new File(GAME_DIR), null, null, isHp2Game() ? "hp1" : "hp2");
-                return;
-            }
-            switchAsk = true;
-            switchAskTime = now;
-            postDelayed(new Runnable() { public void run() {
-                if (switchAsk && android.os.SystemClock.uptimeMillis() - switchAskTime >= 5000) {
-                    switchAsk = false;
-                    invalidate();
-                }
-            } }, 5100);
         }
 
         void rendererTap() {
@@ -1368,11 +1179,6 @@ public class FlipendoActivity extends SDLActivity {
                 case KeyEvent.KEYCODE_MENU:
                     if (settingsOpen || promptOpen) {
                         if (!down) {
-                            if (settingsOpen && langListOpen) {
-                                langListOpen = false; // B closes the language list, the settings stay
-                                invalidate();
-                                return true;
-                            }
                             if (promptOpen) {
                                 promptOpen = false; // B on the Devil's Snare prompt: keep the mod
                                 promptDeclinedLevel = levelShown;
@@ -1614,12 +1420,7 @@ public class FlipendoActivity extends SDLActivity {
         }
 
         void padNav(int dx, int dy) {
-            if (settingsOpen && langListOpen) {
-                if (dy != 0) {
-                    langFocus = Math.max(0, Math.min(languages.size() - 1, (langFocus < 0 ? 0 : langFocus) + dy));
-                    invalidate();
-                }
-            } else if (settingsOpen) {
+            if (settingsOpen) {
                 settingsNav(dx, dy);
             } else if (menuShown && !promptOpen) {
                 menuNav(dx, dy);
@@ -1724,8 +1525,8 @@ public class FlipendoActivity extends SDLActivity {
         }
 
         // The port's settings panel: the entry the pad is on
-        static final int SET_RENDER = 0, SET_UI = 1, SET_FOV = 2, SET_FPS = 3, SET_SEG = 4, SET_JUMP = 5, SET_LANG = 6, SET_MOD = 7,
-                SET_DEBUG = 8, SET_TELEGRAM = 9, SET_DONE = 10, SET_RENDERER = 11, SET_FPS_LIMIT = 12, SET_LAYOUT = 13, SET_HELP = 14, SET_INVERT = 15, SET_SWITCH = 16, SET_FIRST = 17,
+        static final int SET_RENDER = 0, SET_UI = 1, SET_FOV = 2, SET_FPS = 3, SET_SEG = 4, SET_JUMP = 5, SET_MOD = 7,
+                SET_DEBUG = 8, SET_TELEGRAM = 9, SET_DONE = 10, SET_RENDERER = 11, SET_FPS_LIMIT = 12, SET_LAYOUT = 13, SET_HELP = 14, SET_INVERT = 15, SET_FIRST = 17,
                 SET_TAB = 18 /* 18..20: the pages */, SET_NOSKIP = 21, SET_NOSAVE = 22, SET_FIX = 23, SET_PERF = 24, SET_WANDSENS = 25, SET_CAMERASENS = 26, SET_PICTURE = 27, SET_GFX = 28;
         int settingsFocus = -1;
         final java.util.List<android.graphics.RectF> setRects = new java.util.ArrayList<>();
@@ -1762,13 +1563,11 @@ public class FlipendoActivity extends SDLActivity {
             addEntry(noSaveBtn, SET_NOSAVE);
             addEntry(wandSensBtn, SET_WANDSENS);
             addEntry(cameraSensBtn, SET_CAMERASENS);
-            if (languages.size() > 1) addEntry(languageBtn, SET_LANG);
             addEntry(rendererBtn, SET_RENDERER);
             addEntry(debugBtn, SET_DEBUG);
             addEntry(gfxBtn, SET_GFX);
             addEntry(fixBtn, SET_FIX);
             addEntry(perfBtn, SET_PERF);
-            addEntry(switchBtn, SET_SWITCH);
         }
 
         /** The header's entries (tabs, links, Done) stay where they are; the rest scrolls. */
@@ -1824,10 +1623,6 @@ public class FlipendoActivity extends SDLActivity {
 
         /** A on a settings entry: what a tap on it does. */
         void settingsActivate() {
-            if (langListOpen) {
-                pickLanguage(langFocus); // A on a language: restart in it (the current one just closes the list)
-                return;
-            }
             buildSettingsEntries();
             FlipendoActivity activity = (FlipendoActivity) getContext();
             int focused = focusedSetting();
@@ -1851,8 +1646,6 @@ public class FlipendoActivity extends SDLActivity {
                 case SET_INVERT: invertWand = !invertWand; activity.saveScales(); break;
                 case SET_LAYOUT: startLayoutEdit(); break;
                 case SET_HELP: helpOpen = true; break;
-                case SET_SWITCH: switchGameTap(); break;
-                case SET_LANG: languageTap(); break;
                 case SET_DEBUG:
                     if (isHp2Game() || isHp3Game()) { settingsOpen = false; activity.openHp2Debug(); } else activity.applyDebugMode(!debugMode, true);
                     break;
@@ -1881,7 +1674,6 @@ public class FlipendoActivity extends SDLActivity {
 
         void openSettings() {
             settingsFocus = -1; // the pad's View button puts it on the first entry
-            langListOpen = false;
             releaseStick();
             for (Btn a : arrows) {
                 if (a.down) setButton(a, false);
@@ -2048,7 +1840,7 @@ public class FlipendoActivity extends SDLActivity {
         boolean helpOpen;        // the controls help card over the settings panel
         final android.graphics.RectF panel = new android.graphics.RectF();
         final android.graphics.RectF segStick = new android.graphics.RectF(), segDpad = new android.graphics.RectF();
-        final android.graphics.RectF fixBtn = new android.graphics.RectF(), switchBtn = new android.graphics.RectF(), helpBtn = new android.graphics.RectF(), layoutBtn = new android.graphics.RectF(), closeBtn = new android.graphics.RectF(), debugBtn = new android.graphics.RectF(), autoJumpBtn = new android.graphics.RectF(), invertBtn = new android.graphics.RectF(), wandSensBtn = new android.graphics.RectF(), cameraSensBtn = new android.graphics.RectF(), telegramBtn = new android.graphics.RectF(), languageBtn = new android.graphics.RectF(), modBtn = new android.graphics.RectF(), fpsBtn = new android.graphics.RectF(), fpBtn = new android.graphics.RectF();
+        final android.graphics.RectF fixBtn = new android.graphics.RectF(), helpBtn = new android.graphics.RectF(), layoutBtn = new android.graphics.RectF(), closeBtn = new android.graphics.RectF(), debugBtn = new android.graphics.RectF(), autoJumpBtn = new android.graphics.RectF(), invertBtn = new android.graphics.RectF(), wandSensBtn = new android.graphics.RectF(), cameraSensBtn = new android.graphics.RectF(), telegramBtn = new android.graphics.RectF(), modBtn = new android.graphics.RectF(), fpsBtn = new android.graphics.RectF(), fpBtn = new android.graphics.RectF();
 
         final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
         final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -2222,7 +2014,7 @@ public class FlipendoActivity extends SDLActivity {
         float layoutPageRows(float y0) {
             float h = lh;
             for (android.graphics.RectF r : new android.graphics.RectF[] { fpBtn, fpsBtn, segStick, segDpad, autoJumpBtn, invertBtn, layoutBtn,
-                    languageBtn, modBtn, rendererBtn, debugBtn, gfxBtn, fixBtn, perfBtn, switchBtn, noSkipBtn, noSaveBtn, wandSensBtn, cameraSensBtn, pictureBtn }) r.setEmpty();
+                    modBtn, rendererBtn, debugBtn, gfxBtn, fixBtn, perfBtn, noSkipBtn, noSaveBtn, wandSensBtn, cameraSensBtn, pictureBtn }) r.setEmpty();
             float rowH = 0.115f * h, rowGap = 0.02f * h;
             float knobR = 0.026f * lu;
             sliderX0 = colL0 + knobR;
@@ -2279,10 +2071,6 @@ public class FlipendoActivity extends SDLActivity {
             } else {
                 leftSection = tr("GAME");
                 rightSection = tr("MORE");
-                if (languages.size() > 1) {
-                    languageBtn.set(colL0, yl, colL1, yl + rowH);
-                    yl += rowH + rowGap;
-                }
                 rendererBtn.set(colL0, yl, colL1, yl + rowH);
                 yl += rowH + rowGap;
                 debugBtn.set(colR0, yr, colR1, yr + rowH);
@@ -2294,8 +2082,6 @@ public class FlipendoActivity extends SDLActivity {
                 fixBtn.set(colR0, yr, colR1, yr + rowH);
                 yr += rowH + rowGap;
                 perfBtn.set(colR0, yr, colR1, yr + rowH);
-                yr += rowH + rowGap;
-                switchBtn.set(colR0, yr, colR1, yr + rowH);
                 yr += rowH + rowGap;
             }
             return Math.max(yl, yr);
@@ -2341,8 +2127,6 @@ public class FlipendoActivity extends SDLActivity {
             } else if (gfxBtn.contains(x, y)) {
                 settingsOpen = false;
                 activity.openHp3Graphics();
-            } else if (languages.size() > 1 && languageBtn.contains(x, y)) {
-                languageTap();
             } else if (rendererBtn.contains(x, y)) {
                 rendererTap();
             } else if (pictureBtn.contains(x, y)) {
@@ -2352,8 +2136,6 @@ public class FlipendoActivity extends SDLActivity {
                 activity.openGraphicsFix();
             } else if (perfBtn.contains(x, y)) {
                 activity.applyPerfLog(!perfLog, true);
-            } else if (switchBtn.contains(x, y)) {
-                switchGameTap();
             }
         }
 
@@ -2545,10 +2327,6 @@ public class FlipendoActivity extends SDLActivity {
                 if (!wandSensBtn.isEmpty()) drawValueRow(c, wandSensBtn, tr("Wand sensitivity"), tr("How fast the wand stick turns the camera"), Math.round(wandSens * 100f) + "%", false);
                 drawValueRow(c, cameraSensBtn, tr("Camera sensitivity"), tr("How fast dragging or the right stick turns the camera"), Math.round(cameraSens * 100f) + "%", false);
             } else {
-                if (languages.size() > 1) {
-                    String current = languages.get(languageIndex(currentLanguage()))[1];
-                    drawValueRow(c, languageBtn, tr("Language"), tr("Texts and voices"), current, langListOpen);
-                }
                 drawValueRow(c, rendererBtn, tr("Renderer"), rendererAsk ? tr("Tap again: restart with ") + rendererLabel(!rendererGL) : tr("Try the other if the game is slow or odd"),
                         rendererLabel(rendererGL) + (rendererAuto ? tr(" (auto)") : ""), rendererAsk);
                 if (isHp2Game() || isHp3Game()) drawValueRow(c, debugBtn, tr("Debug menu"), isHp3Game() ? tr("Level select, cheats") : tr("Level select, story state, spells"), tr("Open"), false);
@@ -2556,10 +2334,8 @@ public class FlipendoActivity extends SDLActivity {
                 if (!gfxBtn.isEmpty()) drawValueRow(c, gfxBtn, tr("Graphics"), tr("Shadows, anti-aliasing, effects"), tr("Open"), false);
                 drawValueRow(c, fixBtn, tr("Graphics fix"), tr("For OpenGL glitches"), tr("Open"), false);
                 drawSwitchRow(c, perfBtn, tr("Performance log"), tr("Frame timings in the log, to send"), perfLog, false);
-                drawValueRow(c, switchBtn, isHp2Game() ? tr("Play Harry Potter 1") : tr("Play Harry Potter 2"), switchAsk ? tr("Tap again: the game restarts") : tr("Switch to the other game"),
-                        switchAsk ? tr("Tap again") : tr("Play"), switchAsk);
             }
-            if (padActive && settingsFocus >= 0 && !langListOpen) {
+            if (padActive && settingsFocus >= 0) {
                 buildSettingsEntries();
                 if (focusedSetting() >= 0 && !isHeaderSetting(focusedSetting())) drawPadFocus(c, setRects.get(settingsFocus));
             }
@@ -2572,7 +2348,7 @@ public class FlipendoActivity extends SDLActivity {
                 float bw = 0.004f * panel.width();
                 c.drawRoundRect(viewport.right - 2f * bw, top, viewport.right - bw, top + thumb, bw, bw, fill);
             }
-            if (padActive && settingsFocus >= 0 && !langListOpen) {
+            if (padActive && settingsFocus >= 0) {
                 buildSettingsEntries();
                 if (focusedSetting() >= 0 && isHeaderSetting(focusedSetting())) drawPadFocus(c, setRects.get(settingsFocus));
             }
@@ -2942,20 +2718,6 @@ public class FlipendoActivity extends SDLActivity {
                             promptOpen = false;
                             promptDeclinedLevel = levelShown;
                         }
-                        break;
-                    }
-                    if (settingsOpen && langListOpen) {
-                        // the language list takes every touch: a row picks it, outside closes the list
-                        int picked = -1;
-                        for (int i = 0; i < langRows.size(); i++) {
-                            if (langRows.get(i).contains(x, y)) picked = i;
-                        }
-                        if (picked >= 0) {
-                            pickLanguage(picked);
-                        } else if (!langPanel.contains(x, y)) {
-                            langListOpen = false;
-                        }
-                        invalidate();
                         break;
                     }
                     if (settingsOpen && helpOpen) {
@@ -3394,7 +3156,6 @@ public class FlipendoActivity extends SDLActivity {
 
         void startLayoutEdit() {
             settingsOpen = false;
-            langListOpen = false;
             releaseGameplayControls();
             layoutEdit = true;
             layoutSel = G_CAST;
@@ -3731,7 +3492,6 @@ public class FlipendoActivity extends SDLActivity {
             drawLayoutEdit(c);
             drawPadCursor(c);
             drawSettings(c);
-            drawLanguageList(c);
             setPaintSizes(Math.min(getWidth(), getHeight())); // the settings drawing used the panel's unit
             drawPrompt(c);
         }
