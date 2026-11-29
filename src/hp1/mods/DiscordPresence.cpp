@@ -260,7 +260,9 @@ namespace HP1::Mods
 		void Start(const std::string& id)
 		{
 			appId = id;
+#ifndef __EMSCRIPTEN__ // no Discord client to talk to from a browser, and no threads in that build
 			std::thread([this] { Run(); }).detach(); // ends with the process; Discord clears the presence then
+#endif
 		}
 
 		// Log lines from the worker, for the game thread to write (the logger isn't thread safe).

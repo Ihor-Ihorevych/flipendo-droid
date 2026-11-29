@@ -148,11 +148,17 @@ namespace HP2
 			return;
 		}
 
-#ifdef __ANDROID__
-		// The launcher's choice (SetupActivity writes /sdcard/FlipendoHP/hp2_start.txt: "new 2" or "load 2", the save slot 0..5):
-		// a saved game is loaded, a new game starts in PrivetDr, in that slot. Without the file the main menu opens.
+#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+		// The launcher's choice (SetupActivity writes /sdcard/FlipendoHP/hp2_start.txt: "new 2" or "load 2", the save slot 0..5; the
+		// browser page writes /hp2_start.txt): a saved game is loaded, a new game starts in PrivetDr, in that slot. Without the file the
+		// main menu opens (its FEBook has no main page in this port: the launcher or the page is HP2's front end).
+#ifdef __EMSCRIPTEN__
+		const char* startFile = "/hp2_start.txt";
+#else
+		const char* startFile = "/sdcard/FlipendoHP/hp2_start.txt";
+#endif
 		{
-			std::ifstream file("/sdcard/FlipendoHP/hp2_start.txt");
+			std::ifstream file(startFile);
 			std::string mode;
 			int slot = 0;
 			if (file >> mode >> slot)
@@ -161,7 +167,7 @@ namespace HP2
 				SetActiveSlot(slot);
 				if (mode == "new") // a restart from inside the game (language, renderer) must not begin again
 				{
-					std::ofstream again("/sdcard/FlipendoHP/hp2_start.txt");
+					std::ofstream again(startFile);
 					again << "load " << slot << "\n";
 				}
 				if (mode == "load" && LoadGame(slot))

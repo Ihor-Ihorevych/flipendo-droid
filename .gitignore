@@ -33,3 +33,7 @@ __pycache__/
 /*.7z
 /Sounds-Rus*/
 *.u
+
+# browser build output
+/build-web*/
+/dist-web/

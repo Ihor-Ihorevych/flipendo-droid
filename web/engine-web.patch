@@ -1,0 +1,825 @@
+flipendo: browser (Emscripten) port of the engine: CMake branches, the ES 3.0 GL path, a silent audio device, the executable path. Applies on top of the other patches; fold into the owners in routes.txt when refreshing.
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 492ba70..c14957f 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1126,6 +1126,12 @@ elseif(ANDROID)
+ 	set(THIRDPARTY_SOURCES ${THIRDPARTY_SOURCES} ${THIRDPARTY_UNIX_SOURCES})
+ 	add_definitions(-DUNIX -D_UNIX)
+ 	add_link_options(-pthread)
++elseif(EMSCRIPTEN)
++	# the browser build: Emscripten's own OpenAL (-lopenal)
++	set(SURREALCOMMON_LIBS ${SURREALCOMMON_LIBS} ${CMAKE_DL_LIBS} openal)
++	set(THIRDPARTY_SOURCES ${THIRDPARTY_SOURCES} ${THIRDPARTY_UNIX_SOURCES})
++	add_definitions(-DUNIX -D_UNIX)
++	add_link_options(-pthread)
+ elseif(HAIKU)
+ 	set(SURREALCOMMON_SOURCES ${SURREALCOMMON_SOURCES})
+ 	set(SURREALCOMMON_LIBS ${SURREALCOMMON_LIBS} ${SURREALCOMMON_UNIX_LIBS} ${CMAKE_DL_LIBS} -lbe -lnetwork)
+
+diff --git a/SurrealEngine/Engine.cpp b/SurrealEngine/Engine.cpp
+index 6bb4435..32b7924 100644
+--- a/SurrealEngine/Engine.cpp
++++ b/SurrealEngine/Engine.cpp
+@@ -134,7 +134,7 @@ void Engine::Run()
+ 	LogGamePackageSHA1Sums();
+ 
+ 	// HP2's front end (New Game, Load Game, Options) is Game.exe's, before the engine starts
+-#ifndef __ANDROID__ // Android has its own launcher (SetupActivity)
++#if !defined(__ANDROID__) && !defined(__EMSCRIPTEN__) // Android has its own launcher (SetupActivity)
+ 	if (LaunchInfo.IsHarryPotter2() && LaunchInfo.url.empty() && !HP2::RunFrontEnd())
+ 		return;
+ #endif
+@@ -146,7 +146,7 @@ void Engine::Run()
+ 	audiodev->InitDevice();
+ 	render = std::make_unique<RenderSubsystem>(window->GetRenderDevice());
+ 
+-#ifdef __ANDROID__
++#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+ 	// Touch input is absolute: always use the Windows mouse position in menus (the engine only does this when windowed).
+ 	if (engine->LaunchInfo.ue1Version > 219)
+ #else
+@@ -1889,6 +1889,9 @@ void Engine::OnWindowMouseMove(const Point& pos)
+ 		viewport->WindowsMouseY() = (float)(pos.y * window->GetDpiScale());
+ 		if (LaunchInfo.IsKnowWonder()) // into the menu canvas (src/knowwonder/KWCanvas.cpp)
+ 			KW::MenuMousePosition(viewport->WindowsMouseX(), viewport->WindowsMouseY());
++#ifdef WEB_DEBUG_INPUT
++		{ static int n = 0; if (++n % 40 == 1) puts(("OnWindowMouseMove in " + std::to_string(pos.x) + "," + std::to_string(pos.y) + " -> windows mouse " + std::to_string(viewport->WindowsMouseX()) + "," + std::to_string(viewport->WindowsMouseY()) + " show " + std::to_string((int)viewport->bShowWindowsMouse()) + " avail " + std::to_string((int)viewport->bWindowsMouseAvailable())).c_str()); }
++#endif
+ 	}
+ }
+ 
+@@ -2084,6 +2087,12 @@ void Engine::ReleaseAllInput()
+ 
+ void Engine::InputEvent(EInputKey key, EInputType type, int delta)
+ {
++#ifdef WEB_DEBUG_INPUT
++	if (Frame::RunState != FrameRunState::Running || playingAvi)
++		puts(("InputEvent dropped: RunState " + std::to_string((int)Frame::RunState) + " playingAvi " + std::to_string((int)playingAvi) + " key " + std::to_string((int)key)).c_str());
++	else if (type == EInputType::IST_Press)
++		puts(("InputEvent key " + std::to_string((int)key)).c_str());
++#endif
+ 	if (Frame::RunState != FrameRunState::Running || playingAvi)
+ 		return;
+ 
+
+diff --git a/SurrealEngine/Audio/AudioDevice.cpp b/SurrealEngine/Audio/AudioDevice.cpp
+index eace164..d5a6d7b 100644
+--- a/SurrealEngine/Audio/AudioDevice.cpp
++++ b/SurrealEngine/Audio/AudioDevice.cpp
+@@ -2,8 +2,39 @@
+ #include "Precomp.h"
+ #include "AudioDevice.h"
+ #include "OpenAL/OpenALAudioDevice.h"
++#include "Utils/Logger.h"
++
++#ifdef __EMSCRIPTEN__
++// The browser build plays through Emscripten's OpenAL (Web Audio); this device, which plays nothing, is for when that can't start.
++class SilentAudioDevice : public AudioDevice
++{
++public:
++	void AddSound(USound*) override { }
++	void RemoveSound(USound*) override { }
++	bool IsPlaying(int) override { return false; }
++	int GetTotalChannels() override { return 32; }
++	void PlaySound(int, USound*, vec3&, float, float, float) override { }
++	void PlayMusic(std::unique_ptr<AudioSource>) override { }
++	void UpdateSound(int, vec3&, float, float, float) override { }
++	void StopSound(int) override { }
++	void SetMusicVolume(float) override { }
++	void Update() override { }
++};
++#endif
+ 
+ std::unique_ptr<AudioDevice> AudioDevice::Create(int frequency, int numVoices, int musicBufferCount, int musicBufferSize)
+ {
++#ifdef __EMSCRIPTEN__
++	try
++	{
++		return std::make_unique<OpenALAudioDevice>(frequency, numVoices, musicBufferCount, musicBufferSize);
++	}
++	catch (const std::exception& e)
++	{
++		LogMessage(std::string("Audio: Web Audio could not start (") + e.what() + "): the game is silent");
++		return std::make_unique<SilentAudioDevice>();
++	}
++#else
+ 	return std::make_unique<OpenALAudioDevice>(frequency, numVoices, musicBufferCount, musicBufferSize);
++#endif
+ }
+
+diff --git a/SurrealEngine/Audio/OpenAL/ALSoundSource.cpp b/SurrealEngine/Audio/OpenAL/ALSoundSource.cpp
+index 44526ab..e286207 100644
+--- a/SurrealEngine/Audio/OpenAL/ALSoundSource.cpp
++++ b/SurrealEngine/Audio/OpenAL/ALSoundSource.cpp
+@@ -116,7 +116,9 @@ void ALSoundSource::SetSpatial(bool bSpatial)
+ 	if (bIs3d != bSpatial)
+ 	{
+ 		bIs3d = bSpatial;
+-		alSourcei(id, AL_SOURCE_SPATIALIZE_SOFT, bIs3d);
++#ifndef __EMSCRIPTEN__
++		alSourcei(id, AL_SOURCE_SPATIALIZE_SOFT, bIs3d); // an OpenAL Soft extension
++#endif
+ 	}
+ }
+ 
+
+diff --git a/SurrealEngine/Audio/OpenAL/OpenALAudioDevice.cpp b/SurrealEngine/Audio/OpenAL/OpenALAudioDevice.cpp
+index e7f17a6..6d81cb6 100644
+--- a/SurrealEngine/Audio/OpenAL/OpenALAudioDevice.cpp
++++ b/SurrealEngine/Audio/OpenAL/OpenALAudioDevice.cpp
+@@ -42,7 +42,11 @@ OpenALAudioDevice::OpenALAudioDevice(int inFrequency, int numVoices, int inMusic
+ 	// instead of leaving them to be cut off at the device, which is heard as a crack
+ 	static const ALCint limiterAttribs[] = { ALC_OUTPUT_LIMITER_SOFT, ALC_TRUE, 0 };
+ 
++#ifdef __EMSCRIPTEN__
++	alContext = alcCreateContext(alDevice, nullptr); // Emscripten's OpenAL (Web Audio) refuses OpenAL Soft's attribute list
++#else
+ 	alContext = alcCreateContext(alDevice, limiterAttribs);
++#endif
+ 	if (alContext == nullptr)
+ 		Exception::Throw("Failed to initialize OpenAL context");
+ 
+@@ -57,7 +61,9 @@ OpenALAudioDevice::OpenALAudioDevice(int inFrequency, int numVoices, int inMusic
+ 	alListener3f(AL_POSITION, 0, 0, 0.0f);
+ 	alListener3f(AL_VELOCITY, 0, 0, 0);
+ 	alListenerfv(AL_ORIENTATION, listenerOri);
+-	alListenerf(AL_METERS_PER_UNIT, 1.f / UU_PER_METER);
++#ifndef __EMSCRIPTEN__
++	alListenerf(AL_METERS_PER_UNIT, 1.f / UU_PER_METER); // an OpenAL Soft / EFX extension
++#endif
+ 
+ 	alDistanceModel(AL_LINEAR_DISTANCE_CLAMPED);
+ 	alSpeedOfSound(343.3f / (1.0f / UU_PER_METER));
+@@ -65,18 +71,27 @@ OpenALAudioDevice::OpenALAudioDevice(int inFrequency, int numVoices, int inMusic
+ 	// Init sound sources
+ 	alcGetIntegerv(alDevice, ALC_MONO_SOURCES, 1, &monoSources);
+ 	alcGetIntegerv(alDevice, ALC_STEREO_SOURCES, 1, &stereoSources);
++#ifdef __EMSCRIPTEN__
++	if (monoSources <= 0)
++		monoSources = 32; // Web Audio has no fixed voice count to report
++	alGetError(); // what the extensions above left behind (the checked calls below would report it as their own)
++#endif
+ 
+ 	sources.resize(std::min(numVoices, monoSources));
+ 
+ 	// init music source/buffer
+ 	alGenSources(1, &alMusicSource);
+-	alSourcei(alMusicSource, AL_SOURCE_SPATIALIZE_SOFT, AL_FALSE);
++#ifndef __EMSCRIPTEN__
++	alSourcei(alMusicSource, AL_SOURCE_SPATIALIZE_SOFT, AL_FALSE); // an OpenAL Soft extension
++#endif
+ 
+ 	alMusicBuffers.resize(musicBufferCount);
+ 	alGenBuffers(musicBufferCount, &alMusicBuffers[0]);
+ 
+-	// init playback thread
++#ifndef __EMSCRIPTEN__
++	// init playback thread (the browser build has none: Update() steps the music)
+ 	musicThreadData.thread = std::thread([this]() { MusicThreadMain(); });
++#endif
+ }
+ 
+ OpenALAudioDevice::~OpenALAudioDevice()
+@@ -84,7 +99,8 @@ OpenALAudioDevice::~OpenALAudioDevice()
+ 	std::unique_lock lock(musicThreadData.mutex);
+ 	musicThreadData.exitFlag = true;
+ 	lock.unlock();
+-	musicThreadData.thread.join();
++	if (musicThreadData.thread.joinable())
++		musicThreadData.thread.join();
+ 
+ 	alSourceStop(alMusicSource);
+ 	alDeleteSources(1, &alMusicSource);
+@@ -336,6 +352,9 @@ void OpenALAudioDevice::SetPaused(int channel, bool paused)
+ 
+ void OpenALAudioDevice::Update()
+ {
++#ifdef __EMSCRIPTEN__
++	MusicStep(webMusic);
++#endif
+ 	std::lock_guard alLock(alMutex);
+ 	UActor* listener = engine->CameraActor;
+ 	if (listener)
+@@ -358,16 +377,22 @@ void OpenALAudioDevice::Update()
+ 
+ void OpenALAudioDevice::MusicThreadMain()
+ {
+-	std::unique_ptr<AudioSource> currentMusic;
+-	bool musicPlaying = false;
+-	int musicFailures = 0;
++	MusicState state;
++	while (MusicStep(state))
++		std::this_thread::sleep_for(std::chrono::milliseconds(5));
++}
++
++bool OpenALAudioDevice::MusicStep(MusicState& state)
++{
++	std::unique_ptr<AudioSource>& currentMusic = state.currentMusic;
++	bool& musicPlaying = state.musicPlaying;
++	int& musicFailures = state.musicFailures;
+ 
+-	while (true)
+ 	{
+ 		// Lock the mutex. Grab the data we need from the main thread. Then unlock.
+ 		std::unique_lock lock(musicThreadData.mutex);
+ 		if (musicThreadData.exitFlag)
+-			break;
++			return false;
+ 		if (musicThreadData.musicUpdate)
+ 		{
+ 			if (musicPlaying)
+@@ -439,7 +464,9 @@ void OpenALAudioDevice::MusicThreadMain()
+ 				{
+ 					if (musicFailures == 1)
+ 						LogMessage("Music error, restarting the stream: " + message);
++#ifndef __EMSCRIPTEN__
+ 					std::this_thread::sleep_for(1s);
++#endif
+ 				}
+ 			}
+ 		}
+@@ -453,9 +480,8 @@ void OpenALAudioDevice::MusicThreadMain()
+ 			FollowDefaultDevice();
+ 			alGetError();
+ 		}
+-
+-		std::this_thread::sleep_for(5ms);
+ 	}
++	return true;
+ }
+ 
+ // OpenAL Soft 1.23 stays on the device it opened: unplugging it leaves the game silent and a new system default
+
+diff --git a/SurrealEngine/Audio/OpenAL/OpenALAudioDevice.h b/SurrealEngine/Audio/OpenAL/OpenALAudioDevice.h
+index 98d4524..6799d75 100644
+--- a/SurrealEngine/Audio/OpenAL/OpenALAudioDevice.h
++++ b/SurrealEngine/Audio/OpenAL/OpenALAudioDevice.h
+@@ -42,6 +42,16 @@ private:
+ 	void UpdateMusicBuffer(AudioSource* music);
+ 
+ 	void MusicThreadMain();
++
++	// One pass of the music thread's loop. The browser build has no threads: Update() runs it once per frame.
++	struct MusicState
++	{
++		std::unique_ptr<AudioSource> currentMusic;
++		bool musicPlaying = false;
++		int musicFailures = 0;
++	};
++	bool MusicStep(MusicState& state);
++	MusicState webMusic;
+ 	void FollowDefaultDevice();
+ 
+ 	ALCdevice* alDevice = nullptr;
+
+diff --git a/SurrealEngine/RenderDevice/OpenGL/GLESCompat.h b/SurrealEngine/RenderDevice/OpenGL/GLESCompat.h
+index 72bc5ec..1048ec1 100644
+--- a/SurrealEngine/RenderDevice/OpenGL/GLESCompat.h
++++ b/SurrealEngine/RenderDevice/OpenGL/GLESCompat.h
+@@ -7,6 +7,18 @@
+ #include <GLES2/gl2ext.h>
+ #include <cstring>
+ 
++#ifdef __EMSCRIPTEN__
++// The device asks glGetError after many operations; in a browser every call is a synchronous round trip to the GPU process (it was 46%
++// of the frame time). Errors are not checked there (the web page's gltrace tool finds them when debugging).
++#define glGetError() ((GLenum)GL_NO_ERROR)
++#endif
++
++#ifdef __EMSCRIPTEN__
++// WebGL2's buffer mapping (Emscripten emulates glMapBufferRange over glBufferSubData) refuses the unsynchronized flag
++#undef GL_MAP_UNSYNCHRONIZED_BIT
++#define GL_MAP_UNSYNCHRONIZED_BIT 0
++#endif
++
+ // No loader: libGLESv3 exports every ES 3.2 entry point.
+ #define ogl_LOAD_FAILED 0
+ #define ogl_LOAD_SUCCEEDED 1
+
+diff --git a/SurrealEngine/RenderDevice/OpenGL/GLHandles.h b/SurrealEngine/RenderDevice/OpenGL/GLHandles.h
+index fbc67bb..b6ac6bc 100644
+--- a/SurrealEngine/RenderDevice/OpenGL/GLHandles.h
++++ b/SurrealEngine/RenderDevice/OpenGL/GLHandles.h
+@@ -1,6 +1,6 @@
+ #pragma once
+ 
+-#ifdef __ANDROID__
++#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+ #include "GLESCompat.h"
+ #else
+ #include "gl_load/gl_load.h"
+
+diff --git a/SurrealEngine/RenderDevice/OpenGL/GLRenderDevice.cpp b/SurrealEngine/RenderDevice/OpenGL/GLRenderDevice.cpp
+index c14d2f4..26af7a5 100644
+--- a/SurrealEngine/RenderDevice/OpenGL/GLRenderDevice.cpp
++++ b/SurrealEngine/RenderDevice/OpenGL/GLRenderDevice.cpp
+@@ -1,5 +1,5 @@
+ 
+-#ifdef __ANDROID__
++#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+ #include <unistd.h>
+ #include <fstream>
+ #endif
+@@ -16,7 +16,7 @@
+ 
+ // The scene's colour targets: half float, as on the desktop. OpenGL ES can render into half float only with an extension
+ // (every ES 3.2 phone we know has it); without it the scene is RGBA8 (no overbright bloom).
+-#ifdef __ANDROID__
++#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+ static GLenum SceneColorFormat()
+ {
+ 	static GLenum format = (GLHasExtension("GL_EXT_color_buffer_half_float") || GLHasExtension("GL_EXT_color_buffer_float")) ? GL_RGBA16F : GL_RGBA8;
+@@ -28,7 +28,7 @@ static GLenum SceneColorFormat() { return GL_RGBA16F; }
+ static GLenum SceneColorType() { return GL_FLOAT; }
+ #endif
+ 
+-#ifdef __ANDROID__
++#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+ static std::string ToGlslEs300(const std::string& source, bool vertex);
+ static void BindSamplerUnits(GLuint program);
+ #endif
+@@ -56,7 +56,7 @@ GLRenderDevice::~GLRenderDevice()
+ 
+ int GLRenderDevice::GetSettingsMultisample()
+ {
+-#ifdef __ANDROID__
++#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+ 	return 0; // the scene is drawn at a reduced size on phones anyway
+ #endif
+ 	switch (AntialiasMode)
+@@ -87,7 +87,7 @@ bool GLRenderDevice::Init(int NewX, int NewY, bool Fullscreen)
+ 		const char* glVersion = (const char*)glGetString(GL_VERSION);
+ 		const char* glRenderer = (const char*)glGetString(GL_RENDERER);
+ 		LogMessage(std::string("OpenGL renderer: ") + (glRenderer ? glRenderer : "?") + ", " + (glVersion ? glVersion : "?"));
+-#ifdef __ANDROID__
++#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+ 		{
+ 			GLint count = 0, maxTexture = 0, maxUnits = 0;
+ 			glGetIntegerv(GL_NUM_EXTENSIONS, &count);
+@@ -104,7 +104,7 @@ bool GLRenderDevice::Init(int NewX, int NewY, bool Fullscreen)
+ 			LogMessage("OpenGL extensions: " + extensions);
+ 		}
+ #endif
+-#ifdef __ANDROID__
++#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+ 		LogMessage(std::string("OpenGL scene buffer: ") + (SceneColorFormat() == GL_RGBA16F ? "half float" : "RGBA8 (no half float render targets)"));
+ #endif
+ 
+@@ -296,7 +296,7 @@ void GLRenderDevice::ResizeSceneBuffers(int width, int height, int multisample)
+ 	glFramebufferTexture(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, SceneBuffers.DepthBuffer->Handle, 0);
+ 	ThrowIfGLError("Creating SceneBuffers.Framebuffer failed");
+ 
+-#ifdef __ANDROID__
++#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+ 	{
+ 		glBindFramebuffer(GL_FRAMEBUFFER, SceneBuffers.Framebuffer->Handle);
+ 		GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+@@ -369,7 +369,7 @@ void GLRenderDevice::CreateScenePass()
+ 	// test aids for a GPU whose level surfaces come out black (the actors, which have no lightmap, are fine): a file in the game folder
+ 	// leaves the lightmap (gl_nolightmap.txt) or the macro, detail and fog layers (gl_noextra.txt) out of the scene shader
+ 	std::vector<std::string> sceneDefines, sceneDefinesAlphaTest = { "ALPHATEST" };
+-#ifdef __ANDROID__
++#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+ 	// the settings' Graphics fix writes the choice here: "lightmap" or "extra" (the files of the same names stay as test aids too)
+ 	std::string graphicsFix;
+ 	{
+@@ -613,7 +613,7 @@ void GLRenderDevice::CreateSceneSamplers()
+ 		GLuint sampler = ScenePass.Samplers[i]->Handle;
+ 
+ 		int dummyMipmapCount = (i >> 2) & 3;
+-#ifdef __ANDROID__
++#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+ 		GLint addressmode = (i & 2) ? (GLHasExtension("GL_EXT_texture_mirror_clamp_to_edge") ? GL_MIRROR_CLAMP_TO_EDGE : GL_MIRRORED_REPEAT) : GL_REPEAT;
+ #else
+ 		GLint addressmode = (i & 2) ? GL_MIRROR_CLAMP_TO_EDGE : GL_REPEAT;
+@@ -623,7 +623,7 @@ void GLRenderDevice::CreateSceneSamplers()
+ 		glSamplerParameteri(sampler, GL_TEXTURE_MIN_FILTER, (i & 1) ? GL_NEAREST : GL_LINEAR);
+ 		glSamplerParameteri(sampler, GL_TEXTURE_MAG_FILTER, (i & 1) ? GL_NEAREST : GL_LINEAR);
+ #else
+-#ifdef __ANDROID__
++#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+ 		// Settings > Graphics fix, "plainsamplers": no mip filtering in any scene sampler
+ 		static const bool plainSamplers = []
+ 		{
+@@ -640,7 +640,7 @@ void GLRenderDevice::CreateSceneSamplers()
+ #endif
+ 		glSamplerParameteri(sampler, GL_TEXTURE_MIN_FILTER, (i & 1) ? GL_NEAREST_MIPMAP_NEAREST : GL_LINEAR_MIPMAP_LINEAR);
+ 		glSamplerParameteri(sampler, GL_TEXTURE_MAG_FILTER, (i & 1) ? GL_NEAREST : GL_LINEAR);
+-#ifdef __ANDROID__
++#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+ 		if ((i & 1) && GLHasExtension("GL_EXT_texture_filter_anisotropic"))
+ #else
+ 		if (i & 1)
+@@ -651,14 +651,14 @@ void GLRenderDevice::CreateSceneSamplers()
+ 		glSamplerParameteri(sampler, GL_TEXTURE_WRAP_T, addressmode);
+ 		glSamplerParameteri(sampler, GL_TEXTURE_WRAP_R, addressmode);
+ 		glSamplerParameterf(sampler, GL_TEXTURE_MIN_LOD, (float)dummyMipmapCount);
+-#ifndef __ANDROID__ // OpenGL ES samplers have no LOD bias; MIN_LOD still skips the dummy mipmaps
++#if !defined(__ANDROID__) && !defined(__EMSCRIPTEN__) // OpenGL ES samplers have no LOD bias; MIN_LOD still skips the dummy mipmaps
+ 		glSamplerParameterf(sampler, GL_TEXTURE_LOD_BIAS, (float)dummyMipmapCount + LODBias);
+ #endif
+ 
+ 		ThrowIfGLError("Could not create sampler");
+ 	}
+ 
+-#ifdef __ANDROID__
++#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+ 	// Settings > Graphics fix, "lmsampler": the lightmap is read with a plain bilinear sampler, no mip filtering (it has one level)
+ 	{
+ 		std::string choice;
+@@ -1044,7 +1044,7 @@ void GLRenderDevice::CreatePresentPass()
+ 	PresentPass.DitherTexture = std::make_shared<GLTexture>();
+ 	glBindTexture(GL_TEXTURE_2D, PresentPass.DitherTexture->Handle);
+ 	SetDebugName(PresentPass.DitherTexture, "PresentPass.DitherTexture");
+-#ifdef __ANDROID__
++#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+ 	glTexImage2D(GL_TEXTURE_2D, 0, GL_R16F, 8, 8, 0, GL_RED, GL_FLOAT, ditherdata); // 32-bit float textures can't be filtered on ES
+ #else
+ 	glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, 8, 8, 0, GL_RED, GL_FLOAT, ditherdata);
+@@ -1076,6 +1076,14 @@ void GLRenderDevice::Flush(bool AllowPrecache)
+ 
+ static void DrainStaleGLErrors(const char* where);
+ 
++#ifdef __EMSCRIPTEN__
++// WebGL has no buffer mapping: Emscripten emulates glMapBufferRange and, at every unmap, uploads the whole mapped range (the rest of the
++// buffer) with glBufferSubData. The in-memory path below uploads only what was written.
++static constexpr bool ShadowBuffersOnly = true;
++#else
++static constexpr bool ShadowBuffersOnly = false;
++#endif
++
+ void GLRenderDevice::MapVertices(bool nextBuffer)
+ {
+ 	// A buffer filled to its last element has nothing left to map (a zero length range is a GL error): start the next one. This
+@@ -1100,8 +1108,8 @@ void GLRenderDevice::MapVertices(bool nextBuffer)
+ 		glBindBuffer(GL_ARRAY_BUFFER, ScenePass.VertexBuffer->Handle);
+ 		if (nextBuffer)
+ 			glBufferData(GL_ARRAY_BUFFER, SceneVertexBufferSize * sizeof(GLSceneVertex), nullptr, GL_STREAM_DRAW); // Should we use GL_MAP_INVALIDATE_BUFFER_BIT here instead? OpenGL truly sucked.
+-		GLSceneVertex* mappedVertices = (GLSceneVertex*)glMapBufferRange(GL_ARRAY_BUFFER, GLSceneVertexPos * sizeof(GLSceneVertex), (SceneVertexBufferSize - GLSceneVertexPos) * sizeof(GLSceneVertex), GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_RANGE_BIT | GL_MAP_UNSYNCHRONIZED_BIT);
+-		if (!mappedVertices)
++		GLSceneVertex* mappedVertices = ShadowBuffersOnly ? nullptr : (GLSceneVertex*)glMapBufferRange(GL_ARRAY_BUFFER, GLSceneVertexPos * sizeof(GLSceneVertex), (SceneVertexBufferSize - GLSceneVertexPos) * sizeof(GLSceneVertex), GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_RANGE_BIT | GL_MAP_UNSYNCHRONIZED_BIT);
++		if (!mappedVertices && !ShadowBuffersOnly)
+ 		{
+ 			// GL_INVALID_OPERATION: the buffer is still mapped from a frame that ended early (seen in HP2 when the spell cursor locks on). Unmap it
+ 			// and map again instead of ending the game.
+@@ -1136,8 +1144,8 @@ void GLRenderDevice::MapVertices(bool nextBuffer)
+ 		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ScenePass.IndexBuffer->Handle);
+ 		if (nextBuffer)
+ 			glBufferData(GL_ELEMENT_ARRAY_BUFFER, SceneIndexBufferSize * sizeof(uint32_t), nullptr, GL_STREAM_DRAW); // Should we use GL_MAP_INVALIDATE_BUFFER_BIT here instead? OpenGL truly sucked.
+-		uint32_t* mappedIndexes = (uint32_t*)glMapBufferRange(GL_ELEMENT_ARRAY_BUFFER, SceneIndexPos * sizeof(uint32_t), (SceneIndexBufferSize - SceneIndexPos) * sizeof(uint32_t), GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_RANGE_BIT | GL_MAP_UNSYNCHRONIZED_BIT);
+-		if (!mappedIndexes)
++		uint32_t* mappedIndexes = ShadowBuffersOnly ? nullptr : (uint32_t*)glMapBufferRange(GL_ELEMENT_ARRAY_BUFFER, SceneIndexPos * sizeof(uint32_t), (SceneIndexBufferSize - SceneIndexPos) * sizeof(uint32_t), GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_RANGE_BIT | GL_MAP_UNSYNCHRONIZED_BIT);
++		if (!mappedIndexes && !ShadowBuffersOnly)
+ 		{
+ 			LogMessage("GL: mapping ScenePass.IndexBuffer failed (error " + std::to_string((int)glGetError()) + "), unmapping and trying again");
+ 			glUnmapBuffer(GL_ELEMENT_ARRAY_BUFFER);
+@@ -1278,10 +1286,22 @@ void GLRenderDevice::Lock(vec4 InFlashScale, vec4 InFlashFog, vec4 ScreenClear,
+ 	glDepthMask(GL_TRUE);
+ 	glEnable(GL_DEPTH_TEST);
+ 
++#ifdef __EMSCRIPTEN__
++	{
++		// WebGL2 refuses glClear while a draw buffer is an integer texture (the R32UI hit buffer in COLOR_ATTACHMENT1): each buffer is
++		// cleared by itself
++		const GLuint zeroHit[4] = { 0, 0, 0, 0 };
++		const GLfloat one = 1.0f;
++		glClearBufferfv(GL_COLOR, 0, color);
++		glClearBufferuiv(GL_COLOR, 1, zeroHit);
++		glClearBufferfv(GL_DEPTH, 0, &one);
++	}
++#else
+ 	glClearColor(color[0], color[1], color[2], color[3]);
+ 	glClearDepth(1.0f);
+ 	//glClearStencil(0);
+ 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT /* | GL_STENCIL_BUFFER_BIT*/);
++#endif
+ 
+ 	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ScenePass.IndexBuffer->Handle);
+ 	glBindVertexArray(ScenePass.InputLayout->Handle);
+@@ -2234,7 +2254,7 @@ void GLRenderDevice::SetBufferData(GLenum target, GLenum usage, GLBuffer* buffer
+ 
+ void GLRenderDevice::SetBlendState(GLBlendState* blendState, const float* blendConstants)
+ {
+-#ifdef __ANDROID__
++#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+ 	// OpenGL ES 3.0 has one blend state for all attachments (the indexed calls are ES 3.2). The scene's second attachment is
+ 	// the integer hit buffer, which ES never blends anyway, so the colour attachment's state serves both.
+ 	const bool independent = false;
+@@ -2302,7 +2322,7 @@ void GLRenderDevice::SetRasterizerState(GLRasterizerState* rasterizerState)
+ 
+ 	glFrontFace(rasterizerState->desc.FrontCounterClockwise ? GL_CCW : GL_CW);
+ 
+-#ifdef __ANDROID__
++#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+ 	return; // OpenGL ES has neither depth clamp (only as an extension) nor a multisample switch
+ #endif
+ 
+@@ -2503,7 +2523,7 @@ std::shared_ptr<GLProgram> GLRenderDevice::CreateProgram(const std::string& prog
+ 		log.resize(length);
+ 		throw std::runtime_error("Could not link program'" + programName + "':" + log);
+ 	}
+-#ifdef __ANDROID__
++#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+ 	BindSamplerUnits(program->Handle);
+ #endif
+ 	return program;
+@@ -2525,7 +2545,7 @@ std::shared_ptr<GLFragmentShader> GLRenderDevice::CreateFragmentShader(const std
+ 	return shader;
+ }
+ 
+-#ifdef __ANDROID__
++#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+ // The desktop shaders (GLSL 4.20) as GLSL ES 3.00, line by line. ES 3.00 has no binding qualifier (the sampler units are set
+ // after linking, BindSamplerUnits), and layout(location) only on vertex inputs and fragment outputs: the varyings between
+ // the stages match by name, which they do. "centroid" is dropped (no multisampling on Android; ES 3.00 drivers disagree on
+@@ -2584,7 +2604,7 @@ static void BindSamplerUnits(GLuint program)
+ 
+ void GLRenderDevice::CompileGlsl(GLShader* shader, const std::string& filename, const std::vector<std::string> defines)
+ {
+-#ifdef __ANDROID__
++#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+ 	// GLSL ES 3.00 (OpenGL ES 3.0, the lowest the port asks for): uniform blocks laid out as std140 like the desktop's buffers
+ 	std::string code = "#version 300 es\r\nprecision highp float;\r\nprecision highp int;\r\nprecision highp sampler2D;\r\nlayout(std140) uniform;\r\n";
+ #else
+@@ -2597,7 +2617,7 @@ void GLRenderDevice::CompileGlsl(GLShader* shader, const std::string& filename,
+ 		code += "\r\n";
+ 	}
+ 	code += "#line 1\r\n";
+-#ifdef __ANDROID__
++#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+ 	GLint stage = 0;
+ 	glGetShaderiv(shader->Handle, GL_SHADER_TYPE, &stage);
+ 	code += ToGlslEs300(GLFileResource::readAllText(filename), stage == GL_VERTEX_SHADER);
+
+diff --git a/SurrealEngine/RenderDevice/OpenGL/GLTextureUploader.cpp b/SurrealEngine/RenderDevice/OpenGL/GLTextureUploader.cpp
+index fd175ea..7ef2231 100644
+--- a/SurrealEngine/RenderDevice/OpenGL/GLTextureUploader.cpp
++++ b/SurrealEngine/RenderDevice/OpenGL/GLTextureUploader.cpp
+@@ -17,7 +17,7 @@ GLTextureUploader* GLTextureUploader::GetUploader(TextureFormat format)
+ 		Uploaders[TextureFormat::P8].reset(new GLTextureUploader_P8());
+ 		Uploaders[TextureFormat::BGRA8_LM].reset(new GLTextureUploader_BGRA8_LM());
+ 		Uploaders[TextureFormat::R5G6B5].reset(new GLTextureUploader_Simple(GL_RGB565, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, 2));
+-#ifdef __ANDROID__
++#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+ 		// OpenGL ES: no S3TC on phones (decoded on the CPU, as the Android Vulkan path does) and no BGRA uploads (swizzled)
+ 		Uploaders[TextureFormat::BC1].reset(new GLTextureUploader_BCDecode(1));
+ 		Uploaders[TextureFormat::BC1_PA].reset(new GLTextureUploader_BCDecode(1));
+@@ -364,7 +364,7 @@ void GLTextureUploader_2DBlock::UploadRect(void* d, UnrealMipmap* mip, int x, in
+ 
+ /////////////////////////////////////////////////////////////////////////////
+ 
+-#ifdef __ANDROID__
++#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+ 
+ void BCDecodeBlock(int kind, const uint8_t* src, uint8_t* out); // RenderDevice/Vulkan/TextureUploader.cpp
+ 
+
+diff --git a/SurrealEngine/RenderDevice/OpenGL/GLTextureUploader.h b/SurrealEngine/RenderDevice/OpenGL/GLTextureUploader.h
+index 0e0a8d4..ca631a6 100644
+--- a/SurrealEngine/RenderDevice/OpenGL/GLTextureUploader.h
++++ b/SurrealEngine/RenderDevice/OpenGL/GLTextureUploader.h
+@@ -120,7 +120,7 @@ private:
+ 	int BytesPerBlock;
+ };
+ 
+-#ifdef __ANDROID__
++#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+ 
+ // BC1-3 decoded to RGBA8 on the CPU (OpenGL ES on phones has no S3TC)
+ class GLTextureUploader_BCDecode : public GLTextureUploader
+
+diff --git a/SurrealEngine/RenderDevice/OpenGL/GLUploadManager.cpp b/SurrealEngine/RenderDevice/OpenGL/GLUploadManager.cpp
+index 8daef16..2b52f76 100644
+--- a/SurrealEngine/RenderDevice/OpenGL/GLUploadManager.cpp
++++ b/SurrealEngine/RenderDevice/OpenGL/GLUploadManager.cpp
+@@ -7,7 +7,7 @@
+ #include "Engine.h"
+ #include "HP1.h"
+ #include "Packages/Engine/Resources/Textures/UTexture.h"
+-#ifdef __ANDROID__
++#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+ #include <unistd.h>
+ #endif
+ 
+@@ -24,7 +24,7 @@ bool GLUploadManager::SupportsTextureFormat(TextureFormat Format) const
+ 	return GLTextureUploader::GetUploader(Format);
+ }
+ 
+-#ifdef __ANDROID__
++#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+ // Settings > Graphics fix: the choice is the first line of this file
+ static bool GraphicsFixIs(const char* wanted)
+ {
+@@ -87,7 +87,7 @@ void GLUploadManager::UploadTexture(GLCachedTexture* tex, const TextureInfo& tex
+ 	// We fix this by creating 1 or 2 additional mipmap levels that are empty.
+ 
+ 	int minSize = Info.Format == TextureFormat::BC1 || (Info.Format >= TextureFormat::BC2 && Info.Format <= TextureFormat::BC6H) ? 4 : 0;
+-#ifdef __ANDROID__
++#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+ 	// OpenGL ES: BC textures are decoded to RGBA8 on the CPU, so there are no 4x4 blocks to complete. Uploading a 4x4 block
+ 	// into a 2x2 or 1x1 mip level (what the compressed path does) is GL_INVALID_VALUE for an uncompressed level.
+ 	minSize = 0;
+@@ -115,7 +115,7 @@ void GLUploadManager::UploadTexture(GLCachedTexture* tex, const TextureInfo& tex
+ 
+ 		tex->Texture = std::make_shared<GLTexture2D>();
+ 		glBindTexture(GL_TEXTURE_2D, tex->Texture->Handle);
+-#ifdef __ANDROID__
++#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+ 		// OpenGL ES: immutable storage with a mip chain that is complete by construction (levels down to 1x1 at most). The
+ 		// mutable glTexImage2D-per-level texture the desktop device makes is mipmap-incomplete on some drivers (Mali-G52 r32:
+ 		// every mipmapped texture, the level's walls and floors, sampled black while single-level ones were fine).
+@@ -155,7 +155,7 @@ void GLUploadManager::UploadTexture(GLCachedTexture* tex, const TextureInfo& tex
+ 
+ void GLUploadManager::UploadTextureRect(GLCachedTexture* tex, const TextureInfo& Info, int x, int y, int w, int h)
+ {
+-#ifdef __ANDROID__
++#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+ 	glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+ #endif
+ 	GLTextureUploader* uploader = GLTextureUploader::GetUploader(Info.Format);
+@@ -182,7 +182,7 @@ void GLUploadManager::UploadTextureRect(GLCachedTexture* tex, const TextureInfo&
+ 
+ void GLUploadManager::UploadData(GLTexture2D* image, const TextureInfo& Info, bool masked, GLTextureUploader* uploader, int dummyMipmapCount, int minSize)
+ {
+-#ifdef __ANDROID__
++#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+ 	glPixelStorei(GL_UNPACK_ALIGNMENT, 1); // the upload buffers are tightly packed rows (RGB565 with an odd width, ...)
+ 	GLint levelsAllocated = 0; // the texture is immutable storage: levels past its chain are not uploaded
+ 	glBindTexture(GL_TEXTURE_2D, image->Handle);
+@@ -190,7 +190,7 @@ void GLUploadManager::UploadData(GLTexture2D* image, const TextureInfo& Info, bo
+ #endif
+ 	for (int level = 0; level < Info.NumMips; level++)
+ 	{
+-#ifdef __ANDROID__
++#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+ 		if (level + dummyMipmapCount >= levelsAllocated)
+ 			break;
+ #endif
+
+diff --git a/SurrealEngine/Utils/File.cpp b/SurrealEngine/Utils/File.cpp
+index 48030dd..d0860c0 100644
+--- a/SurrealEngine/Utils/File.cpp
++++ b/SurrealEngine/Utils/File.cpp
+@@ -414,6 +414,9 @@ std::string OS::executable_path()
+ 	}
+ 
+ 	Exception::Throw("get_exe_path failed");
++#elif defined(__EMSCRIPTEN__)
++	// the browser build has no /proc and no executable on disk: the page puts what sits beside the exe in the root folder
++	return "/";
+ #elif defined(__HAIKU__)
+ 	image_info info;
+ 	int32 cookie = 0;
+
+diff --git a/SurrealWidgets/CMakeLists.txt b/SurrealWidgets/CMakeLists.txt
+index 45a3fa8..d12de55 100644
+--- a/SurrealWidgets/CMakeLists.txt
++++ b/SurrealWidgets/CMakeLists.txt
+@@ -12,7 +12,7 @@ else()
+ 	option(ENABLE_SDL2 "Enable SDL2 backend. Optional on all platforms" ON)
+ endif()
+ 
+-if (UNIX AND NOT APPLE AND NOT ANDROID)
++if (UNIX AND NOT APPLE AND NOT ANDROID AND NOT EMSCRIPTEN)
+ 	include(FindPkgConfig)
+ 	if (NOT HAIKU)
+ 		pkg_check_modules(DBUS dbus-1)
+@@ -45,7 +45,7 @@ if(ENABLE_SDL3)
+ 	endif()
+ endif()
+ 
+-if(ANDROID)
++if(ANDROID OR EMSCRIPTEN)
+ 	set(SDL3_FOUND TRUE)
+ endif()
+ 
+@@ -369,6 +369,12 @@ elseif(ANDROID)
+ 	set(SURREALWIDGETS_LIBS ${CMAKE_DL_LIBS})
+ 	set(SURREALWIDGETS_DEFINES -DUNIX -D_UNIX)
+ 	set(SURREALWIDGETS_LINK_OPTIONS -pthread)
++elseif(EMSCRIPTEN)
++	# the browser build: SDL3 window, fonts read from /fonts (web/resourcedata_web.cpp)
++	set(SURREALWIDGETS_SOURCES ${SURREALWIDGETS_SOURCES} ${CMAKE_CURRENT_SOURCE_DIR}/../../../web/resourcedata_web.cpp)
++	set(SURREALWIDGETS_LIBS ${CMAKE_DL_LIBS})
++	set(SURREALWIDGETS_DEFINES -DUNIX -D_UNIX)
++	set(SURREALWIDGETS_LINK_OPTIONS -pthread)
+ elseif(HAIKU)
+ 	set(SURREALWIDGETS_SOURCES ${SURREALWIDGETS_SOURCES} ${SURREALWIDGETS_UNIX_SOURCES})
+ 	set(SURREALWIDGETS_INCLUDE_DIRS ${SURREALWIDGETS_INCLUDE_DIRS} ${GLIB_INCLUDE_DIRS} ${FONTCONFIG_INCLUDE_DIRS})
+
+diff --git a/SurrealWidgets/src/window/sdl3/sdl3_display_window.cpp b/SurrealWidgets/src/window/sdl3/sdl3_display_window.cpp
+index f850ab7..cbc8b1f 100644
+--- a/SurrealWidgets/src/window/sdl3/sdl3_display_window.cpp
++++ b/SurrealWidgets/src/window/sdl3/sdl3_display_window.cpp
+@@ -1,4 +1,9 @@
+ #include "sdl3_display_window.h"
++#ifdef __EMSCRIPTEN__
++#include <emscripten.h>
++// Whether the engine wants the cursor locked (it asks every frame): only a change is passed to the page
++static bool g_webLockWanted = false;
++#endif
+ #include <stdexcept>
+ #include <SDL3/SDL_vulkan.h>
+ #include <SDL3/SDL_events.h>
+@@ -17,7 +22,7 @@ std::unordered_map<unsigned int, SDL3DisplayWindow*> SDL3DisplayWindow::WindowLi
+ extern "C" __attribute__((weak)) bool FlipendoAndroidSurfaceAlive();
+ #endif
+ 
+-#ifdef __ANDROID__
++#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+ // Android: an OpenGL ES 3.0 (or newer) context, set before the window is made (SDL chooses the EGL config then). No depth or stencil in
+ // the window: the renderer draws into its own framebuffers and only copies the result to the window.
+ static void SetAndroidGLAttributes()
+@@ -41,7 +46,7 @@ SDL3DisplayWindow::SDL3DisplayWindow(DisplayWindowHost* windowHost, WidgetType t
+ 	else if (renderAPI == RenderAPI::OpenGL)
+ 	{
+ 		flags |= SDL_WINDOW_OPENGL;
+-#ifdef __ANDROID__
++#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+ 		SetAndroidGLAttributes();
+ #endif
+ 	}
+@@ -257,12 +262,28 @@ void SDL3DisplayWindow::LockCursor()
+ {
+ 	SDL_CaptureMouse(true);
+ 	CursorLocked = true;
++#ifdef __EMSCRIPTEN__
++	// The browser can't warp the cursor: mouse look needs pointer lock, and a page may only take it inside a click or key press. The
++	// page (web/index.html) keeps the wish and takes the lock at the next gesture, again whenever it was lost.
++	if (!g_webLockWanted)
++	{
++		g_webLockWanted = true;
++		EM_ASM({ window.flipendoWantLock = true; if (window.flipendoTryLock) window.flipendoTryLock(); });
++	}
++#endif
+ }
+ 
+ void SDL3DisplayWindow::UnlockCursor()
+ {
+ 	SDL_CaptureMouse(false);
+ 	CursorLocked = false;
++#ifdef __EMSCRIPTEN__
++	if (g_webLockWanted)
++	{
++		g_webLockWanted = false;
++		EM_ASM({ window.flipendoWantLock = false; if (document.pointerLockElement) document.exitPointerLock(); });
++	}
++#endif
+ }
+ 
+ void SDL3DisplayWindow::CaptureMouse()
+@@ -289,6 +310,17 @@ void SDL3DisplayWindow::Update()
+ 
+ bool SDL3DisplayWindow::GetKeyState(InputKey key)
+ {
++#ifdef __EMSCRIPTEN__
++	// The keyboard state has no mouse buttons, and the game asks for them (Actor.GetCurrentKeyState: HP2's harry.PlayerInput lets Harry
++	// move while casting only when a mouse button is held, so he could not run while casting). Android keeps its own workaround
++	// (HP2Natives.cpp), where a touch would otherwise count as a held button.
++	if (key == InputKey::LeftMouse || key == InputKey::RightMouse || key == InputKey::MiddleMouse)
++	{
++		const SDL_MouseButtonFlags buttons = SDL_GetMouseState(nullptr, nullptr);
++		const int button = key == InputKey::LeftMouse ? SDL_BUTTON_LEFT : key == InputKey::RightMouse ? SDL_BUTTON_RIGHT : SDL_BUTTON_MIDDLE;
++		return (buttons & SDL_BUTTON_MASK(button)) != 0;
++	}
++#endif
+ 	int numkeys = 0;
+ 	const bool* state = SDL_GetKeyboardState(&numkeys);
+ 	if (!state) return false;
+@@ -653,6 +685,9 @@ void SDL3DisplayWindow::OnMouseButtonDown(const SDL_MouseButtonEvent& event)
+ 	InputKey key = GetMouseButtonKey(event);
+ 	if (key != InputKey::None)
+ 	{
++#ifdef WEB_DEBUG_INPUT
++		puts(("mouse down " + std::to_string(event.x) + "," + std::to_string(event.y) + " key " + std::to_string((int)key) + " locked " + std::to_string((int)CursorLocked)).c_str());
++#endif
+ 		WindowHost->OnWindowMouseDown(GetMousePos(event), key);
+ 	}
+ }
+@@ -672,6 +707,15 @@ void SDL3DisplayWindow::OnMouseWheel(const SDL_MouseWheelEvent& event)
+ 
+ void SDL3DisplayWindow::OnMouseMotion(const SDL_MouseMotionEvent& event)
+ {
++#ifdef __EMSCRIPTEN__
++	// With the pointer locked the page sends the movement straight to the engine (flipendo_raw_mouse, web/web_main.cpp): SDL adds the movement
++	// up into a position, and once that leaves the window SDL decides the mouse has left it and stops delivering motion at all.
++	if (CursorLocked && EM_ASM_INT({ return document.pointerLockElement ? 1 : 0; }))
++		return;
++#endif
++#ifdef WEB_DEBUG_INPUT
++	{ static int n = 0; if (++n % 60 == 1) puts(("mouse move " + std::to_string(event.x) + "," + std::to_string(event.y) + " locked " + std::to_string((int)CursorLocked)).c_str()); }
++#endif
+ 	if (CursorLocked)
+ 	{
+ 		WindowHost->OnWindowRawMouseMove(event.xrel, event.yrel);
+@@ -700,7 +744,7 @@ void SDL3DisplayWindow::OnTimerEvent(const SDL_UserEvent& event)
+ 
+ void SDL3DisplayWindow::CreateGLContext()
+ {
+-#ifdef __ANDROID__
++#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+ 	SetAndroidGLAttributes();
+ 	m_GLContext = SDL_GL_CreateContext(Handle.window);
+ 	if (!m_GLContext)
