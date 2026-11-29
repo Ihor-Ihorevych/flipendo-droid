@@ -347,6 +347,11 @@ async function pickZip() {
 
 // A zip's files without reading it whole: the central directory at its end gives each entry's place; an entry is read (and inflated, with the
 // browser's own DecompressionStream) only when it is written into the engine's filesystem
+// Files in a game folder the engines never read and that would only fill the memory (a folder often holds a texture pack's zip, APKs, a launcher's
+// hidden folders, logs). Hidden folders and files (a leading dot) go too.
+const JUNK = /\.(zip|apk|7z|rar|iso|tar|gz|bz2|xz|bat|cmd|lnk|log|bak|tmp|dmp|pdb|ps1)$/i;
+const isJunk = (path) => JUNK.test(path) || path.split('/').some((part) => part.startsWith('.') && part !== '.');
+
 async function listZip(file) {
   const size = file.size, tailLen = Math.min(size, 65557 + 22);
   const tail = new DataView(await file.slice(size - tailLen).arrayBuffer());
@@ -374,10 +379,11 @@ async function listZip(file) {
       x += 4 + len;
     }
     p += 46 + nameLen + extraLen + commentLen;
-    if (name.endsWith('/') || name.startsWith('__MACOSX/')) continue;
-    if (flags & 1) throw new Error('the zip is password protected');
-    if (method !== 0 && method !== 8) throw new Error('the zip uses a compression this page cannot read (method ' + method + ')');
+    if (name.endsWith('/') || name.startsWith('__MACOSX/') || isJunk(name)) continue;
+    // (a problem with one entry only matters if the game needs that file)
+    const problem = (flags & 1) ? 'it is password protected' : (method !== 0 && method !== 8) ? 'it is compressed with method ' + method + ' (Deflate64 or LZMA, as 7-Zip or WinRAR can make it): zip it again with plain Deflate' : '';
     out.push({ path: name, size: plain, get: async () => {
+      if (problem) throw new Error('"' + name + '" cannot be read from the zip: ' + problem);
       const head = new DataView(await file.slice(local, local + 30).arrayBuffer());
       const start = local + 30 + head.getUint16(26, true) + head.getUint16(28, true);
       const blob = file.slice(start, start + comp);
@@ -390,6 +396,9 @@ async function listZip(file) {
 
 // Every file of a source as {path, size, get()}; top-level folders in SKIP_TOP are left out
 async function listFiles(src) {
+  return (await listFilesAll(src)).filter((f) => !isJunk(f.path));
+}
+async function listFilesAll(src) {
   const out = [];
   if (src.kind === 'zip') return listZip(src.file);
   if (src.kind === 'dev') return devLists[src.game].filter(([p]) => !SKIP_TOP.has(p.split('/')[0].toLowerCase())).map(([path, size]) => ({ path, size, get: async () => new Uint8Array(await (await fetch('/data/' + src.game + '/' + path.split('/').map(encodeURIComponent).join('/'))).arrayBuffer()) }));
