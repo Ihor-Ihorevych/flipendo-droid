@@ -457,7 +457,12 @@ async function chooseFor(id, how) {
   toast(src.kind === 'zip' ? 'Reading the zip…' : 'Reading the folder…');
   const list = await listFiles(src);
   const found = identify(list);
-  if (!found) { toast('That does not look like one of the games: the folder (or zip) should hold the System and Maps folders.', true); return null; }
+  if (!found) {
+    // say what was seen: the usual slips are a folder one level too deep or too high, or a different game
+    const tops = [...new Set(list.map((f) => f.path.split('/')[0]))].slice(0, 8).join(', ');
+    console.log('[page] not recognised; the top of the file list: ' + tops + ' (' + list.length + ' files)');
+    toast('That does not look like one of the games: the folder (or zip) should hold the System folder with the game files (names in any case) next to Maps and Textures. It holds: ' + (tops || 'nothing') + '.', true); return null;
+  }
   if (found.game !== id) { sel.game = found.game; renderGame(); toast('That is the ' + GAMES[found.game].title[1] + ' folder; switched to it.'); id = found.game; }
   if (!GAMES[id].playable) { toast('Found it, but the ' + GAMES[id].title[1] + ' has no browser version yet.', true); return null; }
   sources[id] = src; sources[id].list = list; sources[id].strip = found.strip;
@@ -527,12 +532,23 @@ async function startGame(id, src) {
   const s = document.createElement('script'); s.src = ENGINE[id]; document.body.appendChild(s);
 }
 
+// The engines look for their folders and the game's exe by exact name (the in-memory file system is case sensitive), while installs come with any case
+// (a zip made on Linux or macOS, a folder copied by hand): the well-known names are written the way the engines spell them.
+const CANON_DIRS = Object.fromEntries(['System', 'Maps', 'Textures', 'Sounds', 'Music', 'Help', 'Save', 'Saves', 'Animations', 'StaticMeshes', 'Meshes', 'Web', 'Logs'].map((n) => [n.toLowerCase(), n]));
+const CANON_SYSTEM = Object.fromEntries(['HP.exe', 'Game.exe', 'Default.ini', 'User.ini'].map((n) => [n.toLowerCase(), n]));
+function canonicalPath(path) {
+  const parts = path.split('/');
+  if (CANON_DIRS[parts[0].toLowerCase()]) parts[0] = CANON_DIRS[parts[0].toLowerCase()];
+  if (parts[0] === 'System' && parts.length === 2 && CANON_SYSTEM[parts[1].toLowerCase()]) parts[1] = CANON_SYSTEM[parts[1].toLowerCase()];
+  return parts.join('/');
+}
+
 async function writeFiles(list, strip, total, id) {
   const FS = Module.FS; FS.mkdir('/game'); FS.mkdir('/fonts');
   let done = 0, last = 0;
   const made = new Set(['/game']);
   for (const f of list) {
-    const path = f.path.slice(strip);
+    const path = canonicalPath(f.path.slice(strip));
     if (!path) continue;
     const parts = path.split('/'); let cur = '/game';
     for (const d of parts.slice(0, -1)) { cur += '/' + d; if (!made.has(cur)) { made.add(cur); try { FS.mkdir(cur); } catch (e) {} } }

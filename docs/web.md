@@ -17,7 +17,7 @@ Prisoner of Azkaban; the page takes the light of the selected one), and Play, Ch
   picker): the zip's table of contents is read from its end and each file is read and inflated (the browser's `DecompressionStream`) only as it
   is written into the engine's in-memory filesystem, so a 300 MB zip is never held whole; stored and deflated entries, zip64, a wrapper folder
   inside the zip are handled. The page tells the game from the contents (`System/Game.exe` is the Chamber of Secrets, `System/HP.exe` the
-  Philosopher's Stone) and takes the parent of a game folder too. Nothing is uploaded. `Support`, `Help` and `Save` folders are skipped.
+  Philosopher's Stone) and takes the parent of a game folder too. Nothing is uploaded. `Support`, `Help` and `Save` folders are skipped. The engines look for `System/HP.exe`, `System/Game.exe`, `Maps` and the other folders by exact name (the in-memory file system is case sensitive) while installs come in any case, so the page writes those well-known names the way the engines spell them (`canonicalPath` in `web/index.html`); a fully lowercase install of each game was tried. When a folder is not recognised, the message lists what the top of the file list holds.
 - **Games:** the Chamber of Secrets plays (new game, cutscenes, in-game menu); the Philosopher's Stone plays too (title menu, slot page, the storybook
   intro were seen, the first click on the title screen only wakes the menu: HP1 switches the window from 640x480 to 800x600 on the first input);
   the Prisoner of Azkaban plays too, on its own Rust engine (r3paro, a separate repository; see below): menus, new game, the intro, walking the
