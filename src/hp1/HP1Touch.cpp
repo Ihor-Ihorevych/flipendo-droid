@@ -44,6 +44,13 @@ void AndroidSetMenuItems(std::vector<float>&& items); // the menu items the over
 static std::atomic<bool> g_debugMode{false}; // no settings panel off Android: debug mode stays off
 static std::atomic<bool> g_autoJump{true};
 #endif
+#ifdef __EMSCRIPTEN__
+// Defined in web/touch_state.cpp (the page's touch controls read and set them)
+extern std::atomic<bool> g_lessonDrawing, g_cutsceneActive, g_onBroom, g_touchDown, g_saveRequested;
+extern std::atomic<float> g_touchX, g_touchY, g_lessonTimeScale;
+void AndroidSetLevelName(const std::string& name);
+void AndroidNotifySaved(int slot);
+#endif
 
 namespace HP1
 {
@@ -152,7 +159,7 @@ namespace HP1
 	}
 }
 
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
 namespace HP1
 {
 	// Spell lessons (HPBase.SpellLearnTrigger, state Draw): the script moves the wand from mouse deltas
@@ -352,8 +359,8 @@ namespace HP1
 }
 #endif
 
-#ifdef __ANDROID__
-extern std::atomic<bool> g_saveRequested; // android/jni/android_main.cpp
+#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+extern std::atomic<bool> g_saveRequested; // android/jni/android_main.cpp, web/touch_state.cpp
 void AndroidNotifySaved(int slot);
 
 namespace HP1

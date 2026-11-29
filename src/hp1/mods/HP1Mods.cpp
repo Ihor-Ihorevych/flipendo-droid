@@ -219,6 +219,9 @@ namespace HP1
 		TickTouchDefaults();
 		TickLessonTouch();
 		TickSaveRequest();
+#elif defined(__EMSCRIPTEN__)
+		TickLessonTouch(); // (web/touch_state.cpp: the page's touch controls read what it sets)
+		TickSaveRequest();
 #endif
 	}
 

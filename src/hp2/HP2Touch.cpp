@@ -26,6 +26,9 @@
 // HP2 binds to a duel spell, so the key is turned into the same call here.
 // NOT reversed: written from the hgame scripts only (harry.PlayerInput, HPConsole.StartFastForward).
 
+#ifdef __EMSCRIPTEN__
+extern std::atomic<bool> g_vendorActive, g_cutsceneActive, g_saveRequested; // web/touch_state.cpp: the page's touch controls
+#endif
 #ifdef __ANDROID__
 extern std::atomic<bool> g_vendorActive;   // harry.CurrVendorManager is set: a vendor's offer takes the finger as the mouse
 extern std::atomic<bool> g_cutsceneActive; // a cutscene holds Harry: the overlay shows SKIP and hides the gameplay controls
@@ -213,6 +216,20 @@ namespace HP2
 		// The SAVE button queues a save the way a SavePoint does; TickSave writes it at the end of the frame.
 		if (g_saveRequested.exchange(false) && engine->viewport && engine->viewport->Actor())
 			CallEvent(engine->viewport->Actor(), NameString("SaveGame"));
+#elif defined(__EMSCRIPTEN__)
+		if (!engine->Level || !engine->viewport)
+		{
+			g_cutsceneActive = false;
+			g_vendorActive = false;
+			return;
+		}
+		g_cutsceneActive = CutsceneMode();
+		if (UPlayerPawn* harry = engine->viewport->Actor())
+		{
+			g_vendorActive = KW::ObjectProperty(harry, "CurrVendorManager") != nullptr;
+			if (g_saveRequested.exchange(false))
+				CallEvent(harry, NameString("SaveGame"));
+		}
 #endif
 	}
 

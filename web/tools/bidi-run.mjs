@@ -2,7 +2,7 @@
 // expression and saves a screenshot. Node 22+ (global WebSocket, fetch). Uses the dev server's data (web/serve.py --data), no file chooser.
 //   node web/tools/bidi-run.mjs --url "http://127.0.0.1:8085/?game=hp2&autoplay=1&noreload=1" [--seconds 60] [--shot out.png] [--eval "js"]
 //     [--script "20:tap:x,y;30:swipe:x1,y1,x2,y2,ms;40:hold:x,y,ms" (touch input)] [--grep "regex of console lines to print"]
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -29,7 +29,7 @@ for (let i = 0; i < 60 && !ws; i++) {
     ws = s;
   } catch (e) {}
 }
-if (!ws) { console.log('could not reach Firefox BiDi'); proc.kill(); process.exit(1); }
+if (!ws) { console.log('could not reach Firefox BiDi'); if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(proc.pid), '/T', '/F']); else proc.kill(); process.exit(1); }
 ws.onmessage = (m) => {
   const d = JSON.parse(m.data);
   if (d.id && pending.has(d.id)) { pending.get(d.id)(d); pending.delete(d.id); }
@@ -45,7 +45,7 @@ await send('browsingContext.navigate', { context, url: args.url, wait: 'none' })
 // touch steps: t:tap:x,y  t:hold:x,y,ms  t:swipe:x1,y1,x2,y2[,ms]
 const touch = async (kind, a) => {
   const [x1, y1, x2, y2, ms] = a;
-  const move = (x, y, d = 0) => ({ type: 'pointerMove', x: Math.round(x), y: Math.round(y), origin: 'viewport', duration: d });
+  const move = (x, y, d = 0) => ({ type: 'pointerMove', x: Math.round(x), y: Math.round(y), origin: 'viewport', duration: Math.round(d) });
   let acts;
   if (kind === 'swipe') {
     const n = 8, total = ms || 400, steps = [];
@@ -75,5 +75,6 @@ const shot = await send('browsingContext.captureScreenshot', { context });
 if (shot.result?.data && args.shot) { writeFileSync(args.shot, Buffer.from(shot.result.data, 'base64')); console.log('screenshot', args.shot); }
 const re = new RegExp(args.grep || 'error|abort|fatal|unsupported|not supported', 'i');
 for (const l of logs.filter((x) => re.test(x)).slice(0, 40)) console.log('log:', l);
-proc.kill();
+// Firefox starts child processes: end the whole tree (only the one this run started)
+if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(proc.pid), '/T', '/F']); else proc.kill();
 process.exit(0);

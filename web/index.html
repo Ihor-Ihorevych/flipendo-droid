@@ -120,24 +120,22 @@
   .keys kbd { font: 600 12px var(--sans); background: #20232f; border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; }
   .panelfoot { display: flex; gap: 10px; justify-content: flex-end; margin-top: 22px; }
   .panelfoot .primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 700; }
-  /* ---- touch controls (phones): shown while the game wants the mouse locked, i.e. in play, not in a menu ---- */
+  /* ---- touch controls (phones): the Android app's overlay (layout in the script) ---- */
   #touch { position: fixed; inset: 0; z-index: 14; display: none; touch-action: none; user-select: none; -webkit-user-select: none; pointer-events: none; }
   #touch.active { display: block; }
-  #touch .zone { position: absolute; top: 0; bottom: 0; touch-action: none; pointer-events: auto; }
-  #stickZone { left: 0; width: 42%; } #lookZone { left: 42%; right: 0; }
-  #stick { position: absolute; width: 132px; height: 132px; margin: -66px 0 0 -66px; border-radius: 50%; border: 2px solid rgba(239, 230, 210, .35); background: rgba(12, 14, 22, .35); display: none; pointer-events: none; }
+  #touchZone { position: absolute; inset: 0; touch-action: none; pointer-events: none; }
+  #insetProbe { position: fixed; left: 0; top: 0; width: 0; height: 0; visibility: hidden; pointer-events: none; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  #stick { position: absolute; border-radius: 50%; border: 3px solid rgba(255, 255, 255, .27); background: rgba(24, 23, 34, .33); display: none; pointer-events: none; }
   #stick.on { display: block; }
-  #knob { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; background: rgba(239, 230, 210, .55); }
-  #touch .btn { position: absolute; pointer-events: auto; touch-action: none; border-radius: 50%; border: 2px solid rgba(239, 230, 210, .5); background: rgba(12, 14, 22, .45); color: #efe6d2; font: 600 14px var(--sans); display: grid; place-items: center; backdrop-filter: blur(3px); }
+  #knob { position: absolute; left: 50%; top: 50%; border-radius: 50%; background: rgba(232, 193, 90, .8); }
+  #bar { position: absolute; background: rgba(12, 14, 22, .4); border: 2px solid rgba(239, 230, 210, .22); pointer-events: none; }
+  #touch .btn { position: absolute; transform: translate(-50%, -50%); pointer-events: auto; touch-action: none; border-radius: 50%; border: 2px solid rgba(239, 230, 210, .5); background: rgba(12, 14, 22, .45); color: #efe6d2; font: 600 13px var(--sans); display: grid; place-items: center; backdrop-filter: blur(3px); padding: 0; }
+  #touch .btn[hidden] { display: none; }
   #touch .btn.down { background: color-mix(in srgb, var(--accent) 60%, rgba(12, 14, 22, .6)); border-color: var(--accent); }
-  #touch .btn.small { width: 52px; height: 52px; font-size: 12px; }
-  #btnCast { right: calc(24px + env(safe-area-inset-right)); bottom: calc(28px + env(safe-area-inset-bottom)); width: 92px; height: 92px; font-size: 16px; }
-  #btnJump { right: calc(128px + env(safe-area-inset-right)); bottom: calc(24px + env(safe-area-inset-bottom)); width: 68px; height: 68px; }
-  #btnUse { right: calc(30px + env(safe-area-inset-right)); bottom: calc(136px + env(safe-area-inset-bottom)); width: 62px; height: 62px; }
-  #btnPotion { right: calc(104px + env(safe-area-inset-right)); bottom: calc(104px + env(safe-area-inset-bottom)); width: 56px; height: 56px; font-size: 12px; }
-  #btnMenu { left: calc(10px + env(safe-area-inset-left)); top: calc(10px + env(safe-area-inset-top)); }
-  #btnMap { left: calc(70px + env(safe-area-inset-left)); top: calc(10px + env(safe-area-inset-top)); }
-  #btnSkip { left: calc(130px + env(safe-area-inset-left)); top: calc(10px + env(safe-area-inset-top)); }
+  #btnMenu, #btnSave, #btnSkip, #btnSet { border-color: transparent; background: transparent; }
+  #btnCast, #btnJump { font-size: 15px; }
+  body.touch-on #gear { display: none; }
+  body.touch-on #fps { right: auto; left: 12px; }
   #rotate { position: fixed; inset: 0; z-index: 50; display: none; place-items: center; text-align: center; background: var(--base); color: var(--text); font: 500 22px/1.4 var(--serif); padding: 24px; }
   body.portrait-touch.playing #rotate { display: grid; }
   #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 40; background: #20232f; border: 1px solid var(--line); border-radius: 10px; padding: 10px 16px; max-width: min(560px, 92vw); display: none; }
@@ -243,10 +241,13 @@
 <div id="fps"></div>
 <button id="gear" title="Options (F9)" aria-label="Options">⚙</button>
 <div id="touch" aria-hidden="true">
-  <div class="zone" id="stickZone"></div><div class="zone" id="lookZone"></div><div id="stick"><i id="knob"></i></div>
-  <button class="btn small" id="btnMenu" data-key="Escape">Menu</button><button class="btn small" id="btnMap" data-key="Tab">Map</button><button class="btn small" id="btnSkip" data-key="Enter">Skip</button>
-  <button class="btn" id="btnPotion" data-key="KeyQ">Potion</button><button class="btn" id="btnUse" data-key="KeyE">Use</button><button class="btn" id="btnJump" data-mouse="2">Jump</button><button class="btn" id="btnCast" data-mouse="0">Cast</button>
+  <div id="touchZone"></div><div id="stick"><i id="knob"></i></div><div id="bar"></div>
+  <button class="btn" id="btnCast">Cast</button><button class="btn" id="btnJump">Jump</button>
+  <button class="btn" id="btnSet">⚙</button><button class="btn" id="btnSave">Save</button><button class="btn" id="btnSkip">Skip</button><button class="btn" id="btnMenu">Menu</button>
+  <button class="btn" id="btnExit">Exit</button><button class="btn" id="btnTalk">Talk</button><button class="btn" id="btnCarpe">Carpe</button>
+  <button class="btn" id="btnUp">▲</button><button class="btn" id="btnDown">▼</button><button class="btn" id="btnLeft">◀</button><button class="btn" id="btnRight">▶</button>
 </div>
+<div id="insetProbe"></div>
 <div id="rotate">Turn your phone sideways to play.</div>
 <div id="toast" role="status"></div>
 <input id="folderInput" type="file" webkitdirectory multiple hidden><input id="zipInput" type="file" accept=".zip,application/zip,application/x-zip-compressed" hidden>
@@ -259,6 +260,11 @@
   <div class="row"><label for="lang">Language</label><div class="ctl"><select id="lang"><option value="usa">English</option><option value="int">English (int)</option><option value="rus">Русский</option></select></div></div>
   <div class="note" id="langNote"></div>
   <div class="row"><label for="touchMode">Touch controls</label><div class="ctl"><select id="touchMode"><option value="auto">Automatic</option><option value="on">Always on</option><option value="off">Off</option></select></div></div>
+  <div class="row"><label for="arrowsMode">Touch movement</label><div class="ctl"><select id="arrowsMode"><option value="0">Floating stick</option><option value="1">Arrow buttons</option></select></div></div>
+  <div class="row"><label for="camSens">Touch camera sensitivity</label><div class="ctl"><select id="camSens"><option value="0.25">0.25</option><option value="0.5">0.5</option><option value="0.75">0.75</option><option value="1">1</option><option value="1.5">1.5</option><option value="2">2</option><option value="3">3</option></select></div></div>
+  <div class="row"><label for="wandSens">Touch wand sensitivity</label><div class="ctl"><select id="wandSens"><option value="0.25">0.25</option><option value="0.5">0.5</option><option value="0.75">0.75</option><option value="1">1</option><option value="1.5">1.5</option><option value="2">2</option><option value="3">3</option></select></div></div>
+  <div class="row"><label for="invertWand">Invert the wand stick</label><div class="ctl"><input id="invertWand" type="checkbox"></div></div>
+  <div class="row"><label for="noSkip">No cutscene skip button</label><div class="ctl"><input id="noSkip" type="checkbox"></div></div>
   <div class="row"><label>Screen</label><div class="ctl"><button id="full">Fullscreen</button></div></div>
   <div class="row" id="storageRow"><label>Game folders</label><div class="ctl"><button id="forgetAll">Forget all</button></div></div>
   <h3>Controls</h3>
@@ -301,7 +307,7 @@ const SKIP_TOP = new Set(['support', 'help', 'save', 'saves', 'hp3-cache', 'logs
 
 // ===================== settings (shared with the in-game options) =====================
 const KEY = 'flipendo.web.settings';
-const defaults = { fps: 100, showFps: true, lang: 'usa', game: 'hp2', touch: 'auto' };
+const defaults = { fps: 100, showFps: true, lang: 'usa', game: 'hp2', touch: 'auto', camSens: 1, wandSens: 1, invertWand: false, arrows: false, noSkip: false, noSave: false };
 const settings = Object.assign({}, defaults, JSON.parse(localStorage.getItem(KEY) || '{}'));
 for (const k of ['fps', 'lang', 'game', 'touch']) if (params.has(k)) settings[k] = params.get(k);
 if (params.has('showFps')) settings.showFps = params.get('showFps') !== '0';
@@ -554,7 +560,6 @@ async function startGame(id, src) {
     onAbort: (what) => backToLauncher('The engine stopped: ' + what),
     onExit: (code) => backToLauncher(code ? 'The game ended with an error (code ' + code + ').' : ''), // the game's own Exit
   };
-  if (id === 'hp3') { $('btnUse').dataset.key = 'Enter'; $('btnPotion').style.display = 'none'; $('btnMap').style.display = 'none'; } // HP3 uses Enter to use; it has no potion or map key
   started = true; document.body.classList.add('playing');
   addEventListener('error', (e) => { if (started) toast('Error: ' + (e.message || e.error), true); });
   addEventListener('unhandledrejection', (e) => { if (started) toast('Error: ' + ((e.reason && (e.reason.message || e.reason)) || 'unknown'), true); });
@@ -784,77 +789,209 @@ setInterval(resumeAudio, 2000);
 })();
 
 // ===================== touch controls =====================
-// Phones: a stick on the left (W A S D), the right side turns the view, buttons for the rest. The overlay speaks the engine's own inputs: it dispatches
-// the keys and mouse buttons the keyboard and mouse would, and the look movement goes straight to flipendo_raw_mouse. It shows only while the game
-// wants the mouse locked (play); in a menu a tap is a click (SDL turns touches into mouse events).
+// The Android app's overlay, ported (android/java/.../FlipendoActivity.java, class Overlay; the spec is docs/web.md "Touch controls"): the same buttons in the same
+// places, a floating digital stick, a look drag, the wand stick on CAST, a tap on the game for a quick cast, finger drawing in HP1's spell lessons. What the Android
+// overlay learns from JNI getters (a cutscene, a menu, a creature, the broom ...) the engines export as flipendo_state() (web/touch_state.cpp, apps/hp3-web).
 const touch = (function () {
-  const root = $('touch'), stick = $('stick'), knob = $('knob'), canvas = $('canvas'), held = new Set();
+  const root = $('touch'), zone = $('touchZone'), stick = $('stick'), knob = $('knob'), canvas = $('canvas'), probe = $('insetProbe');
+  const dbg = params.has('debuginput'), held = new Set();
   const isOn = () => settings.touch === 'on' || (settings.touch === 'auto' && isTouchDevice);
-  const KEYS = { Escape: 'Escape', Tab: 'Tab', Enter: 'Enter', KeyQ: 'q', KeyE: 'e', KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd' };
+  const game = () => sel.game; // 'hp1' | 'hp2' | 'hp3' (the game being played)
+  const KEYS = { Escape: 'Escape', Tab: 'Tab', Enter: 'Enter', Space: ' ', KeyQ: 'q', KeyE: 'e', KeyC: 'c', KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd', ArrowUp: 'ArrowUp', ArrowDown: 'ArrowDown', ArrowLeft: 'ArrowLeft', ArrowRight: 'ArrowRight' };
+  const u = () => Math.min(innerWidth, innerHeight);
+  const raw = (dx, dy) => { if (window.Module && Module._flipendo_raw_mouse && (dx || dy)) Module._flipendo_raw_mouse(dx, dy); };
+  const call = (name, ...a) => { if (window.Module && Module['_' + name]) Module['_' + name](...a); };
+
+  // ---- what the engine says (polled): see web/touch_state.cpp (HP1, HP2) and hp3app::web_state (HP3) for the bits
+  let s = { menu: true, cutscene: false, lesson: false, broom: false, vendor: false, creature: false, flying: false, captain: false, ron: false, carpe: false };
+  function readState() {
+    const bits = window.Module && Module._flipendo_state ? Module._flipendo_state() : 0;
+    if (game() === 'hp3') s = { menu: !!(bits & 1) || !window.flipendoWantLock, cutscene: !!(bits & 2), creature: !!(bits & 4), flying: !!(bits & 8), broom: !!(bits & 32), captain: !!(bits & 64), ron: !!(bits & 128), carpe: !!(bits & 256), lesson: false, vendor: false };
+    else s = { menu: !window.flipendoWantLock || !!(bits & 8), cutscene: !!(bits & 1), lesson: !!(bits & 2), broom: !!(bits & 4), vendor: !!(bits & 8), creature: false, flying: false, captain: false, ron: false, carpe: false };
+  }
+
+  // ---- injecting input
   function key(code, down) {
     if (down === held.has(code)) return;
     down ? held.add(code) : held.delete(code);
-    if (params.has('debuginput')) console.log('[touch] key ' + code + (down ? ' down' : ' up'));
+    if (dbg) console.log('[touch] key ' + code + (down ? ' down' : ' up'));
     window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code, key: KEYS[code] || code, bubbles: true, cancelable: true }));
   }
   function mouse(button, down) {
     const id = 'mouse' + button;
     if (down === held.has(id)) return;
     down ? held.add(id) : held.delete(id);
-    if (params.has('debuginput')) console.log('[touch] mouse ' + button + (down ? ' down' : ' up'));
+    if (dbg) console.log('[touch] mouse ' + button + (down ? ' down' : ' up'));
     const r = canvas.getBoundingClientRect();
     canvas.dispatchEvent(new MouseEvent(down ? 'mousedown' : 'mouseup', { button, buttons: down ? (button === 2 ? 2 : 1) : 0, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true, cancelable: true }));
   }
-  const releaseAll = () => { for (const h of [...held]) { if (h.startsWith('mouse')) mouse(Number(h.slice(5)), false); else key(h, false); } stick.classList.remove('on'); knob.style.transform = ''; document.querySelectorAll('#touch .btn.down').forEach((b) => b.classList.remove('down')); };
+  // the stick: HP1 and HP2 take W A S D (their movement mod), HP3 W A S D on foot and the arrow keys while it flies (Buckbeak, the chicken)
+  const DIRS = ['up', 'down', 'left', 'right'];
+  const dirKey = (d) => (game() === 'hp3' && s.flying ? { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' } : { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD' })[d];
+  const ALLDIR = ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+  const want = { stick: { up: false, down: false, left: false, right: false }, pad: { up: false, down: false, left: false, right: false } };
+  function applyDirs() {
+    const keys = new Set(); for (const d of DIRS) if (want.stick[d] || want.pad[d]) keys.add(dirKey(d));
+    for (const k of ALLDIR) key(k, keys.has(k));
+  }
+  function releaseAll() {
+    for (const h of [...held]) { if (h.startsWith('mouse')) mouse(Number(h.slice(5)), false); else key(h, false); }
+    for (const d of DIRS) want.stick[d] = want.pad[d] = false;
+    fingers.clear(); stickId = -1; lessonId = -1; castId = -1; clearInterval(aimTimer); jumpLatched = false;
+    stick.classList.remove('on'); knob.style.transform = '';
+    document.querySelectorAll('#touch .btn.down').forEach((b) => b.classList.remove('down'));
+  }
 
-  // keep receiving a finger's events when it slides off the element (not every browser allows it, and the controls work without)
-  const capture = (e) => { try { e.target.setPointerCapture(e.pointerId); } catch (err) {} };
+  // ---- layout (Android: Overlay.onSizeChanged), in CSS pixels
+  const B = {}; for (const id of ['cast', 'jump', 'menu', 'save', 'skip', 'set', 'exit', 'talk', 'carpe', 'up', 'down', 'left', 'right']) B[id] = $('btn' + id[0].toUpperCase() + id.slice(1));
+  const geo = {};
+  function insets() { const c = getComputedStyle(probe); return { t: parseFloat(c.paddingTop) || 0, r: parseFloat(c.paddingRight) || 0, b: parseFloat(c.paddingBottom) || 0, l: parseFloat(c.paddingLeft) || 0 }; }
+  function place(id, cx, cy, r) { const el = B[id]; el.style.left = cx + 'px'; el.style.top = cy + 'px'; el.style.width = el.style.height = 2 * r + 'px'; geo[id] = { cx, cy, r }; }
+  function layout() {
+    const w = innerWidth, h = innerHeight, un = Math.min(w, h), ins = insets(), sl = ins.l, st = ins.t, sr = w - ins.r, sb = h - ins.b, m = 0.05 * un;
+    const barR = Math.max(0.05 * un, 22), barSlot = Math.max(0.12 * un, 54), barHalf = Math.max(0.055 * un, 25), barY = st + 0.6 * m + barHalf;
+    const menuX = sr - m - barSlot / 2, saveX = menuX - barSlot, setX = saveX - barSlot;
+    place('menu', menuX, barY, barR); place('save', saveX, barY, barR); place('skip', saveX, barY, barR); place('set', setX, barY, barR);
+    const bar = $('bar'); bar.style.left = setX - barSlot / 2 + 'px'; bar.style.top = barY - barHalf + 'px'; bar.style.width = menuX + barSlot / 2 - (setX - barSlot / 2) + 'px'; bar.style.height = 2 * barHalf + 'px'; bar.style.borderRadius = barHalf + 'px';
+    const er = 1.25 * barR, ey = barY + barHalf + 1.5 * er; place('exit', menuX, ey, er); place('talk', menuX, ey, er);
+    const cr = 1.1 * barR; place('carpe', setX - barSlot / 2 - 0.24 * un - cr, barY, cr);
+    const castR = Math.max(0.104 * un, 40), jumpR = Math.max(0.08 * un, 32);
+    const castX = sr - m - castR - 0.03 * un, castY = sb - (s.broom ? 0.40 : 0.21) * un; place('cast', castX, castY, castR);
+    place('jump', castX - castR - jumpR - 0.04 * un, sb - m - jumpR, jumpR);
+    const ad = 0.15 * un, padR = ad + 0.085 * un, padX = sl + m + padR, padY = sb - m - padR, ar = 0.08 * un;
+    place('up', padX, padY - ad, ar); place('down', padX, padY + ad, ar); place('left', padX - ad, padY, ar); place('right', padX + ad, padY, ar);
+    stick.style.width = stick.style.height = 0.24 * un + 'px'; stick.style.margin = -0.12 * un + 'px 0 0 ' + -0.12 * un + 'px';
+    knob.style.width = knob.style.height = 0.096 * un + 'px'; knob.style.margin = -0.048 * un + 'px 0 0 ' + -0.048 * un + 'px';
+  }
+  addEventListener('resize', layout); addEventListener('orientationchange', () => setTimeout(layout, 200));
 
-  // the stick: floats to where the thumb lands
-  let stickId = null, ox = 0, oy = 0;
-  const R = 56;
-  $('stickZone').addEventListener('pointerdown', (e) => { if (params.has('debuginput')) console.log('[touch] stick down at ' + e.clientX + ',' + e.clientY); if (stickId !== null) return; stickId = e.pointerId; ox = e.clientX; oy = e.clientY; stick.style.left = ox + 'px'; stick.style.top = oy + 'px'; stick.classList.add('on'); capture(e); });
-  $('stickZone').addEventListener('pointermove', (e) => {
-    if (params.has('debuginput')) console.log('[touch] stick move ' + Math.round(e.clientX) + ',' + Math.round(e.clientY) + ' origin ' + ox + ',' + oy);
-    if (e.pointerId !== stickId) return;
-    let dx = (e.clientX - ox) / R, dy = (e.clientY - oy) / R; const len = Math.hypot(dx, dy); if (len > 1) { dx /= len; dy /= len; }
-    knob.style.transform = 'translate(' + dx * R * .7 + 'px,' + dy * R * .7 + 'px)';
-    key('KeyW', dy < -.35); key('KeyS', dy > .35); key('KeyA', dx < -.35); key('KeyD', dx > .35);
+  // ---- which controls show (Android: Overlay.visible)
+  function visible(id) {
+    const hp3 = game() === 'hp3', play = !s.menu && !s.lesson && !s.cutscene;
+    switch (id) {
+      case 'exit': return hp3 && s.creature && !s.menu && !s.cutscene;
+      case 'talk': return hp3 && s.captain && !s.creature && !s.menu && !s.cutscene;
+      case 'carpe': return hp3 && s.ron && !s.menu && !s.lesson && !s.cutscene;
+      case 'menu': case 'set': return true;
+      case 'skip': return s.cutscene && !settings.noSkip;
+      case 'save': return play && !(settings.noSave && !hp3);
+      case 'up': case 'down': case 'left': case 'right': return !!settings.arrows && play;
+      default: return play; // cast, jump
+    }
+  }
+  function refresh() {
+    readState();
+    const was = refresh.last || '', now = JSON.stringify(s); refresh.last = now;
+    if (was && was !== now) { const o = JSON.parse(was); if (o.menu !== s.menu || o.cutscene !== s.cutscene || o.lesson !== s.lesson || o.flying !== s.flying || o.broom !== s.broom) releaseAll(); if (o.broom !== s.broom) layout(); }
+    for (const id in B) B[id].hidden = !visible(id);
+    B.save.textContent = game() === 'hp3' ? '⇄' : 'Save'; // (HP3: the character switch, as on Android)
+    zone.style.pointerEvents = !s.menu && !s.cutscene ? 'auto' : 'none';
+    call('flipendo_set_touch_play', isOn() ? 1 : 0);
+  }
+
+  // ---- the buttons (Android: setButton / pressButton)
+  let jumpLatched = false, castId = -1, aimTimer = 0, aimCx = 0, aimCy = 0, aimX = 0, aimY = 0, aimRestX = 0, aimRestY = 0;
+  const skipKey = () => (game() === 'hp3' ? 'Enter' : 'Space');
+  function aimTick() { // the wand stick: the finger's offset from where CAST was touched turns the camera, 24 counts per 16 ms at full tilt
+    const un = u(), aimR = (s.broom ? 0.12 : 0.045) * un, dx = aimX - aimCx, dy = aimY - aimCy, len = Math.hypot(dx, dy);
+    const mag = Math.min(len, aimR) / aimR; if (mag <= 0.12 || !len) return;
+    const k = ((mag - 0.12) / 0.88) * 24 * (settings.wandSens || 1), flip = (game() === 'hp2' ? -1 : 1) * (settings.invertWand ? -1 : 1);
+    aimRestX += dx / len * k; aimRestY += flip * dy / len * k;
+    const ix = Math.trunc(aimRestX), iy = Math.trunc(aimRestY); aimRestX -= ix; aimRestY -= iy; raw(ix, iy);
+  }
+  function press(id, down, e) {
+    const b = B[id]; b.classList.toggle('down', down);
+    if (dbg) console.log('[touch] button ' + id + (down ? ' down' : ' up'));
+    switch (id) {
+      case 'cast':
+        if (down) { castId = e.pointerId; aimCx = aimX = e.clientX; aimCy = aimY = e.clientY; aimRestX = aimRestY = 0; clearInterval(aimTimer); aimTimer = setInterval(aimTick, 16); if (!s.broom) mouse(0, true); }
+        else { castId = -1; clearInterval(aimTimer); mouse(0, false); }
+        break;
+      case 'jump':
+        if (s.broom) { if (down) { jumpLatched = !jumpLatched; mouse(2, jumpLatched); } }
+        else { mouse(2, down); if (game() === 'hp3' && s.creature) key('Enter', down); } // (HP3: the jump key also ends a creature's possession)
+        break;
+      case 'menu': key('Escape', down); break;
+      case 'skip': key(skipKey(), down); break;
+      case 'exit': key('Enter', down); break;
+      case 'talk': key('KeyE', down); break;
+      case 'save': if (game() === 'hp3') key('KeyC', down); else if (down) call('flipendo_request_save'); break;
+      case 'carpe': if (down && window.Module && Module.ccall) Module.ccall('flipendo_command', null, ['string'], ['cheat spellswitch']); break;
+      case 'set': if (down) openPanel(true); break;
+      default: want.pad[id] = down; applyDirs(); // the arrow buttons
+    }
+  }
+  for (const id in B) {
+    const b = B[id];
+    b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); try { b.setPointerCapture(e.pointerId); } catch (x) {} press(id, true, e); });
+    b.addEventListener('pointermove', (e) => { if (id === 'cast' && e.pointerId === castId) { aimX = e.clientX; aimY = e.clientY; } });
+    const up = () => { if (b.classList.contains('down')) press(id, false); };
+    b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
+  }
+
+  // ---- the game view: a floating stick on the left half, the look drag on the right, a tap is a quick cast, a finger draws in a lesson
+  const fingers = new Map(); let stickId = -1, lessonId = -1;
+  const SLOP = () => 0.03 * u(), DEAD = () => 0.04 * u();
+  function quickClick() { setTimeout(() => mouse(0, true), 80); setTimeout(() => mouse(0, false), 200); }
+  const view = (e) => { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
+  zone.addEventListener('pointerdown', (e) => {
+    if (s.menu || s.cutscene) return;
+    e.preventDefault(); try { zone.setPointerCapture(e.pointerId); } catch (x) {}
+    const f = { x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, moved: false, t0: performance.now(), role: 'look', multi: fingers.size > 0 };
+    if (fingers.size) for (const o of fingers.values()) o.multi = true;
+    if (s.lesson) { f.role = 'draw'; lessonId = e.pointerId; const [vx, vy] = view(e); call('flipendo_set_touch', vx, vy, 1); mouse(0, true); }
+    else if (!settings.arrows && e.clientX < innerWidth / 2 && stickId < 0) f.role = 'stick';
+    fingers.set(e.pointerId, f);
+    if (dbg) console.log('[touch] zone down ' + f.role);
   });
-  const stickEnd = (e) => { if (e.pointerId !== stickId) return; stickId = null; for (const c of ['KeyW', 'KeyA', 'KeyS', 'KeyD']) key(c, false); stick.classList.remove('on'); knob.style.transform = ''; };
-  $('stickZone').addEventListener('pointerup', stickEnd); $('stickZone').addEventListener('pointercancel', stickEnd);
-
-  // the look area: a drag turns the view
-  let lookId = null, lx = 0, ly = 0, restX = 0, restY = 0;
-  const SENS = 1.6;
-  $('lookZone').addEventListener('pointerdown', (e) => { if (lookId !== null) return; lookId = e.pointerId; lx = e.clientX; ly = e.clientY; capture(e); });
-  $('lookZone').addEventListener('pointermove', (e) => {
-    if (e.pointerId !== lookId || !window.Module || !Module._flipendo_raw_mouse) return;
-    restX += (e.clientX - lx) * SENS; restY += (e.clientY - ly) * SENS; lx = e.clientX; ly = e.clientY;
-    const dx = Math.trunc(restX), dy = Math.trunc(restY);
-    if (dx || dy) { restX -= dx; restY -= dy; Module._flipendo_raw_mouse(dx, dy); }
+  zone.addEventListener('pointermove', (e) => {
+    const f = fingers.get(e.pointerId); if (!f) return;
+    const dx = e.clientX - f.x, dy = e.clientY - f.y; f.x = e.clientX; f.y = e.clientY;
+    if (f.role === 'draw') { const [vx, vy] = view(e); call('flipendo_set_touch', vx, vy, 1); return; }
+    if (!f.moved && Math.hypot(f.x - f.x0, f.y - f.y0) > SLOP()) f.moved = true;
+    if (!f.moved) return;
+    if (f.role === 'stick') {
+      if (stickId < 0) { stickId = e.pointerId; stick.style.left = f.x0 + 'px'; stick.style.top = f.y0 + 'px'; stick.classList.add('on'); }
+      if (stickId !== e.pointerId) return;
+      const sx = f.x - f.x0, sy = f.y - f.y0, d = DEAD();
+      knob.style.transform = 'translate(' + sx + 'px,' + sy + 'px)';
+      want.stick.up = sy < -d; want.stick.down = sy > d; want.stick.left = sx < -d; want.stick.right = sx > d; applyDirs();
+    } else {
+      const k = 1.5 * (settings.camSens || 1) * (window.devicePixelRatio || 1); // Android: physical pixels * 1.5 * the camera sensitivity
+      f.rx = (f.rx || 0) + dx * k; f.ry = (f.ry || 0) + dy * k;
+      const ix = Math.trunc(f.rx), iy = Math.trunc(f.ry); f.rx -= ix; f.ry -= iy; raw(ix, iy);
+    }
   });
-  const lookEnd = (e) => { if (e.pointerId === lookId) lookId = null; };
-  $('lookZone').addEventListener('pointerup', lookEnd); $('lookZone').addEventListener('pointercancel', lookEnd);
+  const end = (e) => {
+    const f = fingers.get(e.pointerId); if (!f) return;
+    fingers.delete(e.pointerId);
+    if (f.role === 'draw') { const [vx, vy] = view(e); call('flipendo_set_touch', vx, vy, 0); mouse(0, false); lessonId = -1; return; }
+    if (f.role === 'stick' && stickId === e.pointerId) { stickId = -1; for (const d of DIRS) want.stick[d] = false; applyDirs(); stick.classList.remove('on'); knob.style.transform = ''; }
+    if (e.type === 'pointercancel' || f.moved) return;
+    if (f.multi) { // HP2: a tap with two fingers drinks the potion (Q)
+      if (game() === 'hp2' && performance.now() - f.t0 < 350) { key('KeyQ', true); setTimeout(() => key('KeyQ', false), 90); }
+      return;
+    }
+    quickClick(); // a tap on the game: a quick cast
+  };
+  zone.addEventListener('pointerup', end); zone.addEventListener('pointercancel', end);
+  zone.addEventListener('contextmenu', (e) => e.preventDefault());
 
-  // the buttons
-  if (params.has('debuginput')) document.addEventListener('pointerdown', (e) => console.log('[touch] pointerdown at ' + Math.round(e.clientX) + ',' + Math.round(e.clientY) + ' on ' + (e.target.id || e.target.tagName)), true);
-  document.querySelectorAll('#touch .btn').forEach((b) => {
-    const down = (e) => { if (params.has('debuginput')) console.log('[touch] button ' + b.id + ' down'); e.preventDefault(); b.classList.add('down'); if (b.dataset.key) key(b.dataset.key, true); else mouse(Number(b.dataset.mouse), true); capture(e); };
-    const up = () => { b.classList.remove('down'); if (b.dataset.key) key(b.dataset.key, false); else mouse(Number(b.dataset.mouse), false); };
-    b.addEventListener('pointerdown', down); b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
-  });
-
-  // shown in play, hidden (and everything let go) in menus, the options panel and before the game's first frame
+  // ---- shown in the game, hidden before its first frame, with the options panel open or with touch off
   let active = false;
   setInterval(() => {
-    const want = isOn() && firstFrame && !window.flipendoPanelOpen && !!window.flipendoWantLock;
-    if (want !== active) { active = want; root.classList.toggle('active', active); if (!active) releaseAll(); }
+    const on = isOn() && firstFrame && !window.flipendoPanelOpen;
+    if (on !== active) { active = on; root.classList.toggle('active', on); document.body.classList.toggle('touch-on', on); if (on) layout(); else releaseAll(); }
+    if (active) refresh();
     document.body.classList.toggle('portrait-touch', isOn() && innerHeight > innerWidth);
   }, 150);
+  window.flipendoOnSaved = (slot) => toast('Game saved (slot ' + (slot + 1) + ')');
   return { isOn };
 })();
 $('touchMode').value = settings.touch; $('touchMode').onchange = (e) => { settings.touch = e.target.value; save(); };
+$('arrowsMode').value = settings.arrows ? '1' : '0'; $('arrowsMode').onchange = (e) => { settings.arrows = e.target.value === '1'; save(); };
+for (const id of ['camSens', 'wandSens']) { $(id).value = String(settings[id]); $(id).onchange = (e) => { settings[id] = Number(e.target.value); save(); }; }
+for (const id of ['invertWand', 'noSkip']) { $(id).checked = !!settings[id]; $(id).onchange = (e) => { settings[id] = e.target.checked; save(); }; }
 
 // ===================== parallax and start-up =====================
 if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {

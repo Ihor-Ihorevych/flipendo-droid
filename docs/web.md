@@ -26,12 +26,25 @@ Prisoner of Azkaban; the page takes the light of the selected one), and Play, Ch
   folder without a picker (`?autoplay=1&game=hp2` starts it at once; `?noreload=1` keeps the page and `/game/flipendo.log` after an exit).
 - **In the game:** F9 or the gear opens the options (idling the game meanwhile); Back to launcher reloads the page. The game's own Exit, a
   failure or an engine abort also reload it, with a message. The canvas fits the window at 4:3.
-- **Touch controls (phones):** shown when the main pointer is coarse (Options > Touch controls: automatic, always, off) and only while the game wants
-  the mouse locked, i.e. in play; in a menu a tap is a click (SDL turns touches into mouse events). A floating stick on the left sends W A S D, a drag
-  on the right turns the view (`flipendo_raw_mouse`), buttons: Cast (left mouse), Jump (right mouse), Use (E), Potion (Q), Menu (Esc), Map (Tab), Skip
-  (Enter). The page goes full screen and landscape from the Play tap, and asks to turn the phone in portrait. Tested with Edge's touch emulation
-  (taps, holds, swipes reach the engine as keys, the mouse button and look movement); not yet on a real phone, which also needs a browser with wasm64
-  (Chrome 133+ on Android) and enough memory for the game folder.
+- **Touch controls (phones):** the Android app's overlay, ported (`FlipendoActivity.Overlay`; the page's `touch` controller in `web/index.html`). Shown when the main pointer is
+  coarse (or touch with no mouse; Options > Touch controls: automatic, always, off), over the game, in every state: in a menu only the toolbar (⚙ Menu) shows and the
+  finger is the mouse (SDL turns touches into mouse events); in a cutscene the toolbar with SKIP; in play the whole set. Layout: the same formulas as Android
+  (`u = min(width, height)`, margin 0.05u, toolbar of ⚙ / Save-or-Skip / Menu at the top right, CAST bottom right with JUMP beside it, safe areas through `env()`).
+  - Buttons: CAST (left mouse, held; also the wand stick: the finger's offset from where CAST was touched turns the camera, 24 counts per 16 ms at full tilt, dead zone 0.12,
+    HP2 flipped, off the broom CAST holds the button, on it nothing), JUMP (right mouse, held; on a broom a toggle; HP3 creature: also Enter), MENU (Esc), ⚙ (this page's
+    Options), SAVE (HP1/HP2: the game's save call, `flipendo_request_save`; HP3: C, the character switch), SKIP (**Space in HP1/HP2, Enter in HP3**: only in a
+    cutscene, in SAVE's place), EXIT (Enter, HP3 while steering a creature), TALK (E, HP3 next to the Quidditch captain), CARPE (HP3 while Ron: `cheat spellswitch`).
+  - Movement: a floating stick on the left half, digital 8-way (dead zone 0.04u, starts after 0.03u of travel), W A S D (HP3: the arrow keys while it flies); or arrow
+    buttons (Options > Touch movement). Look: a drag on the right half, 1.5 x camera sensitivity per physical pixel. A tap on the game is a quick cast (80 ms later, held
+    120 ms); in HP2 a two-finger tap drinks the potion (Q). In HP1's spell lessons a finger draws the symbol (`flipendo_set_touch`: the engine puts the wand under it; bigger
+    template and gentle scoring while touch is on, `flipendo_set_touch_play`).
+  - What the engines tell the page (Android: JNI getters): `flipendo_state()` polled every 150 ms: C++ (`web/touch_state.cpp`, set by `HP1::TickLessonTouch`, `HP2::TickTouch`)
+    bits cutscene, lesson drawing, broom, vendor offer; Rust (`hp3app::web_state`) bits menu, cutscene, creature, flying, Buckbeak, broom (a Quidditch match), captain near,
+    Ron, Carpe selected; `flipendo_command` runs a game command (Carpe). The page's pointer lock flag still says "menu or play".
+  - Options (Options panel): touch movement (stick / arrows), camera and wand sensitivity, invert the wand stick, no cutscene skip button.
+  - Not ported: the layout editor (moving and scaling the groups), the on-overlay settings card, the gamepad, holding MENU for logs.
+  - Tested with Chrome's touch emulation (HP2 and HP3: Skip, stick, Cast, Jump, tap-to-cast, look) and Firefox 161 with touch input (Skip, Jump, look); not on a real phone
+    and not the HP1 lessons, broom or vendor offers.
 - **Hosting:** `web/package.sh` assembles a static site (`dist-web/`: the page, `flipendo.js`/`.wasm`, resources, one font; no game data). The build
   has no threads and needs no special response headers, so any static host works. `.github/workflows/web.yml` builds it and publishes it to GitHub
   Pages on a pushed `web-*` tag or a manual run (set Settings > Pages > Source to GitHub Actions once); `dist-web/_headers` serves Cloudflare Pages
