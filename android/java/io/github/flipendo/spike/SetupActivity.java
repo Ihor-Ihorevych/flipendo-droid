@@ -100,8 +100,9 @@ public class SetupActivity extends Activity {
         b.setTextSize(14);
         b.setGravity(Gravity.CENTER);
         b.setTextColor(scale > 0 ? GOLD : 0x55FFFFFF);
-        b.setBackground(roundedFocus(0x14FFFFFF, 17, 0x26FFFFFF));
+        b.setBackground(roundedFocus(0x59070918, 17, 0x3DE8C15A));
         if (scale > 0) {
+            pressable(b);
             b.setFocusable(true);
             b.setOnClickListener(new android.view.View.OnClickListener() {
                 public void onClick(android.view.View v) {
@@ -123,17 +124,22 @@ public class SetupActivity extends Activity {
         }
         splashUntil = android.os.SystemClock.uptimeMillis() + 2500;
 
-        // The start screen: the name and the links along the top, the two games as covers on the left (the one to play lit),
+        // The start screen: the name and the links along the top, the games as covers on the left (the one to play lit),
         // the saved games and the renderer on the right, and Play pinned under them, so it never scrolls away. On a screen
         // too narrow for two columns the covers go above the rest. Everything in dp/sp (Interface size scales it all).
+        // Behind it all the night sky (LauncherArt.Sky), lit in the colour of the game picked.
         android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
         float widthDp = Math.max(dm.widthPixels, dm.heightPixels) / dm.density; // the activity is landscape
         boolean wide = widthDp >= 560;
+        android.widget.FrameLayout screen = new android.widget.FrameLayout(this);
+        sky = new LauncherArt.Sky(this);
+        screen.addView(sky, new android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT));
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(24), dp(12), dp(24), dp(14));
-        root.setBackground(new android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TL_BR, new int[] { NIGHT_TOP, NIGHT_BOTTOM }));
+        screen.addView(root, new android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT));
         root.addView(topBar(), new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         LinearLayout covers = shelfColumn(wide);
         LinearLayout details = detailsHolder();
@@ -168,9 +174,46 @@ public class SetupActivity extends Activity {
             root.addView(footer, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         }
         applyPlatform();
-        startScreen = root;
+        startScreen = screen;
         setContentView(startScreen);
         checkUpdatesQuietly();
+    }
+
+    private LauncherArt.Sky sky; // the start screen's background
+
+    /** A screen of its own (a card: the folder settings, a problem) over the same night sky, lit for the game picked. */
+    private android.widget.FrameLayout skyScreen() {
+        android.widget.FrameLayout screen = new android.widget.FrameLayout(this);
+        LauncherArt.Sky back = new LauncherArt.Sky(this);
+        back.setGame(isPs2() ? "hp2" : isPs1() ? ps1Game() : chosenGame());
+        screen.addView(back, new android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT));
+        return screen;
+    }
+
+    /** The panels over the sky (the details on the right, each game's folder card): dark ink with a gilt hairline. */
+    private android.graphics.drawable.GradientDrawable panel() {
+        return rounded(0x8C070918, 18, 0x38E8C15A);
+    }
+
+    /** A track for a switch of two or three halves (the platform, the renderer): the chosen half is gold on it. */
+    private android.graphics.drawable.GradientDrawable track() {
+        return rounded(0x73070918, 15, 0x33E8C15A);
+    }
+
+    /** Pressing shrinks a button a little, letting go brings it back. */
+    private void pressable(android.view.View v) {
+        android.animation.StateListAnimator states = new android.animation.StateListAnimator();
+        states.addState(new int[] { android.R.attr.state_pressed }, pressTo(0.96f));
+        states.addState(new int[0], pressTo(1f));
+        v.setStateListAnimator(states);
+    }
+
+    private static android.animation.Animator pressTo(float scale) {
+        android.animation.ObjectAnimator a = android.animation.ObjectAnimator.ofPropertyValuesHolder((Object) null,
+                android.animation.PropertyValuesHolder.ofFloat("scaleX", scale), android.animation.PropertyValuesHolder.ofFloat("scaleY", scale));
+        a.setDuration(90);
+        return a;
     }
 
     // The start screen's palette: a night sky over the castle, parchment for the text, the candle gold of the in-game settings,
@@ -180,24 +223,34 @@ public class SetupActivity extends Activity {
             AZKABAN = 0xFF2B2766, AZKABAN_DEEP = 0xFF0C0B22;
     private static final android.graphics.Typeface SERIF_BOLD = android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.BOLD);
 
-    /** The name and its line on the left; the channel, the game folders and the interface size on the right. */
+    /** The logo and the version on the left; the channel, the game folders, the language, the updates and the interface size on the right. */
     private LinearLayout topBar() {
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = new TextView(this);
-        title.setTextColor(PARCHMENT);
-        title.setTextSize(24);
-        title.setIncludeFontPadding(false);
-        title.setTypeface(SERIF_BOLD);
-        title.setText("Flipendo");
-        LinearLayout names = new LinearLayout(this);
-        names.setOrientation(LinearLayout.VERTICAL);
-        // the name, and the version beside it in gold: one tap on it is an easter egg (the link of the game picked below)
-        LinearLayout titleRow = new LinearLayout(this);
-        titleRow.setOrientation(LinearLayout.HORIZONTAL);
-        titleRow.setGravity(Gravity.CENTER_VERTICAL);
-        titleRow.addView(title);
+        // the logo (android/res/drawable-nodpi/launcher_logo.png, from images/branding/flipendo-logo-dark.png); the name in type without it
+        int logoId = getResources().getIdentifier("launcher_logo", "drawable", getPackageName());
+        if (logoId != 0) {
+            android.widget.ImageView logo = new android.widget.ImageView(this);
+            logo.setImageResource(logoId);
+            if (logo.getDrawable() instanceof android.graphics.drawable.BitmapDrawable) {
+                // drawn at a third of its size or less: mipmaps keep the edges clean
+                ((android.graphics.drawable.BitmapDrawable) logo.getDrawable()).getBitmap().setHasMipMap(true);
+            }
+            logo.setAdjustViewBounds(true);
+            logo.setScaleType(android.widget.ImageView.ScaleType.FIT_START);
+            logo.setContentDescription("Flipendo");
+            bar.addView(logo, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(40)));
+        } else {
+            TextView title = new TextView(this);
+            title.setTextColor(PARCHMENT);
+            title.setTextSize(24);
+            title.setIncludeFontPadding(false);
+            title.setTypeface(SERIF_BOLD);
+            title.setText("Flipendo");
+            bar.addView(title);
+        }
+        // the version beside it in gold: one tap on it is an easter egg (the link of the game picked below)
         TextView versionChip = new TextView(this);
         versionChip.setText("v" + LogReport.version(this));
         versionChip.setTextColor(GOLD);
@@ -213,33 +266,38 @@ public class SetupActivity extends Activity {
         });
         LinearLayout.LayoutParams vcl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         vcl.leftMargin = dp(10);
-        titleRow.addView(versionChip, vcl);
-        names.addView(titleRow);
-        TextView tagline = new TextView(this);
-        tagline.setTextColor(INK_MUTED);
-        tagline.setTextSize(13);
-        tagline.setSingleLine(true);
-        tagline.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        tagline.setText(tr("Harry Potter 1 and 2 on Android"));
-        tagline.setTextSize(12);
-        names.addView(tagline);
-        bar.addView(names, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        bar.addView(chip("Telegram", 0xFF8CC8FF, new android.view.View.OnClickListener() {
+        bar.addView(versionChip, vcl);
+        // the links, at the right end; they scroll sideways when the screen is too narrow for them (a large Interface size)
+        LinearLayout links = new LinearLayout(this);
+        links.setOrientation(LinearLayout.HORIZONTAL);
+        links.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        android.widget.HorizontalScrollView linkScroll = new android.widget.HorizontalScrollView(this);
+        linkScroll.setHorizontalScrollBarEnabled(false);
+        linkScroll.setHorizontalFadingEdgeEnabled(true);
+        linkScroll.setFillViewport(true);
+        linkScroll.addView(links);
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        sl.leftMargin = dp(12);
+        bar.addView(linkScroll, sl);
+        TextView telegram = chip("", 0xFF8CC8FF, LauncherArt.Glyph.PLANE, new android.view.View.OnClickListener() {
             public void onClick(android.view.View v) {
                 splashUntil = Long.MAX_VALUE; // hold the splash while the channel is open; onResume lets it go
                 startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(CHANNEL_URL)));
             }
-        }));
+        });
+        telegram.setContentDescription("Telegram");
+        links.addView(telegram);
         LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         fl.leftMargin = dp(8);
-        bar.addView(chip(tr("Game folders"), GOLD, new android.view.View.OnClickListener() {
+        links.addView(chip(tr("Game folders"), GOLD, LauncherArt.Glyph.FOLDER, new android.view.View.OnClickListener() {
             public void onClick(android.view.View v) {
                 showFolderSettings();
             }
         }), fl);
         LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         ll.leftMargin = dp(8);
-        bar.addView(chip(tr("Language") + ": " + Tr.NAMES[Tr.index()], PARCHMENT, new android.view.View.OnClickListener() {
+        // the language by its name, the globe saying what it is
+        TextView language = chip(Tr.NAMES[Tr.index()], PARCHMENT, LauncherArt.Glyph.GLOBE, new android.view.View.OnClickListener() {
             public void onClick(android.view.View v) {
                 new android.app.AlertDialog.Builder(SetupActivity.this)
                         .setTitle(tr("Language"))
@@ -251,18 +309,20 @@ public class SetupActivity extends Activity {
                             }
                         }).show();
             }
-        }), ll);
+        });
+        language.setContentDescription(tr("Language") + ": " + Tr.NAMES[Tr.index()]);
+        links.addView(language, ll);
         LinearLayout.LayoutParams ul = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         LinearLayout.LayoutParams upl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         upl.leftMargin = dp(8);
-        updateChip = chip(tr("Updates"), PARCHMENT, new android.view.View.OnClickListener() {
+        updateChip = chip(tr("Updates"), PARCHMENT, LauncherArt.Glyph.UPDATE, new android.view.View.OnClickListener() {
             public void onClick(android.view.View v) {
                 onUpdateChip();
             }
         });
-        bar.addView(updateChip, upl);
+        links.addView(updateChip, upl);
         ul.leftMargin = dp(14);
-        bar.addView(uiSizeRow(), ul);
+        links.addView(uiSizeRow(), ul);
         return bar;
     }
 
@@ -281,6 +341,7 @@ public class SetupActivity extends Activity {
         boolean any = availableUpdate != null;
         updateChip.setText(any ? tr("Update") + " " + availableUpdate.version() : tr("Updates"));
         updateChip.setTextColor(any ? GOLD : PARCHMENT);
+        chipIcon(updateChip, LauncherArt.Glyph.UPDATE, any ? GOLD : PARCHMENT);
     }
 
     /** Once the start screen is up: looks for a newer release without a word, when the player allows it and the last look was a while ago. */
@@ -472,17 +533,30 @@ public class SetupActivity extends Activity {
         }, 2000);
     }
 
-    private TextView chip(String text, int color, android.view.View.OnClickListener click) {
+    /** A link of the top bar: its icon (LauncherArt.Glyph) and its text in the same colour, on ink with a gilt hairline. No text: the icon alone. */
+    private TextView chip(String text, int color, int glyph, android.view.View.OnClickListener click) {
         TextView c = new TextView(this);
         c.setText(text);
         c.setTextColor(color);
         c.setTextSize(13);
+        c.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        c.setSingleLine(true);
         c.setGravity(Gravity.CENTER);
-        c.setPadding(dp(14), dp(7), dp(14), dp(7));
-        c.setBackground(roundedFocus(0x14FFFFFF, 18, 0x26FFFFFF));
+        boolean bare = text.isEmpty();
+        c.setPadding(dp(bare ? 9 : 11), dp(8), dp(bare ? 9 : 14), dp(8));
+        c.setBackground(roundedFocus(0x59070918, 18, 0x3DE8C15A));
+        chipIcon(c, glyph, color);
         c.setFocusable(true);
         c.setOnClickListener(click);
+        pressable(c);
         return c;
+    }
+
+    private void chipIcon(TextView c, int glyph, int color) {
+        LauncherArt.Glyph g = new LauncherArt.Glyph(glyph, color, dp(16));
+        g.setBounds(0, 0, dp(16), dp(16));
+        c.setCompoundDrawablesRelative(g, null, null, null);
+        c.setCompoundDrawablePadding(c.getText().length() > 0 ? dp(6) : 0);
     }
 
     /** The games side by side, as covers: a tap picks the one to play. */
@@ -513,30 +587,36 @@ public class SetupActivity extends Activity {
 
     private android.view.View cover(final String game) {
         android.widget.FrameLayout f = new android.widget.FrameLayout(this);
-        f.setBackground(new CoverDrawable(game, dp(1)));
+        f.setBackground(new LauncherArt.Cover(game, dp(1)));
+        f.setOutlineSpotShadowColor(GOLD); // the chosen cover is raised (styleCover): its shadow is a gold glow
+        f.setOutlineAmbientShadowColor(GOLD);
+        // the year, the series and the title sit inside the cover's gilt frame
         TextView year = new TextView(this);
-        year.setTextColor(0xB3F1E6CC);
+        year.setTextColor(0xD9E8C15A);
         year.setTextSize(11);
-        year.setLetterSpacing(0.08f);
+        year.setLetterSpacing(0.12f);
+        year.setTypeface(android.graphics.Typeface.SERIF);
         year.setText(pick(game, "2001", "2002", "2004"));
         android.widget.FrameLayout.LayoutParams yl = new android.widget.FrameLayout.LayoutParams(
                 android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
-        yl.setMargins(dp(12), dp(10), 0, 0);
+        yl.setMargins(dp(19), dp(15), 0, 0);
         f.addView(year, yl);
         LinearLayout text = new LinearLayout(this);
         text.setOrientation(LinearLayout.VERTICAL);
         text.setGravity(Gravity.BOTTOM);
-        text.setPadding(dp(12), dp(12), dp(12), dp(14));
+        text.setPadding(dp(19), dp(12), dp(14), dp(17));
         TextView series = new TextView(this);
         series.setTextColor(0xCCF1E6CC);
         series.setTextSize(10);
         series.setSingleLine(true);
-        series.setTypeface(android.graphics.Typeface.SERIF);
+        series.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        series.setTypeface(android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.ITALIC));
         series.setText(tr("Harry Potter and the"));
         text.addView(series);
         TextView name = new TextView(this);
         name.setTextColor(PARCHMENT);
-        name.setTextSize(15);
+        name.setTextSize(14);
+        name.setShadowLayer(dp(6), 0, dp(1), 0xCC000000);
         name.setHyphenationFrequency(android.text.Layout.HYPHENATION_FREQUENCY_NONE);
         name.setTypeface(SERIF_BOLD);
         name.setLineSpacing(0f, 0.95f);
@@ -555,114 +635,19 @@ public class SetupActivity extends Activity {
         return f;
     }
 
-    /** The chosen game's cover is lit with a gold edge, the other one dims; a gamepad's focus is a white edge. */
+    /** The chosen game's cover is lit with a gold edge and stands forward, the others dim and step back; a gamepad's focus is a
+     *  white edge. A cover that has just been picked has a light pass over it, and the sky takes its colour (showGame). */
     private void styleCover(android.view.View v, boolean selected) {
-        CoverDrawable d = (CoverDrawable) v.getBackground();
+        LauncherArt.Cover d = (LauncherArt.Cover) v.getBackground();
+        boolean picked = selected && !d.selected;
         d.selected = selected;
         d.focused = v.isFocused();
         d.invalidateSelf();
-        v.setAlpha(selected ? 1f : 0.55f);
-    }
-
-    /** A game's cover: its colour from top to bottom, a line drawing of what the game is named after (the Stone, a cut gem;
-     *  the Chamber's serpent; a crescent moon over Azkaban), darker at the foot for the title, and the edge. */
-    private static final class CoverDrawable extends android.graphics.drawable.Drawable {
-        final String game;
-        final float px;
-        boolean selected, focused;
-        final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-        final android.graphics.RectF box = new android.graphics.RectF();
-        final android.graphics.Path path = new android.graphics.Path();
-
-        CoverDrawable(String game, float px) {
-            this.game = game;
-            this.px = px;
-        }
-
-        @Override
-        public void draw(android.graphics.Canvas c) {
-            box.set(getBounds());
-            float r = 14f * px, w = box.width(), h = box.height();
-            paint.setStyle(android.graphics.Paint.Style.FILL);
-            paint.setShader(new android.graphics.LinearGradient(0, box.top, 0, box.bottom,
-                    "hp3".equals(game) ? AZKABAN : "hp2".equals(game) ? EMERALD : CRIMSON,
-                    "hp3".equals(game) ? AZKABAN_DEEP : "hp2".equals(game) ? EMERALD_DEEP : CRIMSON_DEEP, android.graphics.Shader.TileMode.CLAMP));
-            c.drawRoundRect(box, r, r, paint);
-            paint.setShader(null);
-            c.save();
-            path.reset();
-            path.addRoundRect(box, r, r, android.graphics.Path.Direction.CW);
-            c.clipPath(path);
-            paint.setStyle(android.graphics.Paint.Style.STROKE);
-            paint.setStrokeJoin(android.graphics.Paint.Join.ROUND);
-            paint.setStrokeCap(android.graphics.Paint.Cap.ROUND);
-            // in the upper part, clear of the title at the foot
-            float s = Math.min(w * 0.32f, h * 0.2f), cx = box.left + w * 0.62f, cy = box.top + h * 0.24f;
-            if ("hp1".equals(game)) {
-                paint.setColor(0x66E8C15A);
-                paint.setStrokeWidth(1.6f * px);
-                float tx = s * 0.5f, ty = cy - s * 0.35f, gx = s * 0.85f, mx = s * 0.25f, by = cy + s * 0.95f;
-                path.reset();
-                path.moveTo(cx - tx, ty);
-                path.lineTo(cx + tx, ty);
-                path.lineTo(cx + gx, cy);
-                path.lineTo(cx, by);
-                path.lineTo(cx - gx, cy);
-                path.close();
-                c.drawPath(path, paint);
-                c.drawLine(cx - gx, cy, cx + gx, cy, paint);
-                c.drawLine(cx - tx, ty, cx - mx, cy, paint);
-                c.drawLine(cx - mx, cy, cx, by, paint);
-                c.drawLine(cx + tx, ty, cx + mx, cy, paint);
-                c.drawLine(cx + mx, cy, cx, by, paint);
-                c.drawLine(cx, ty, cx - mx, cy, paint);
-                c.drawLine(cx, ty, cx + mx, cy, paint);
-            } else if ("hp2".equals(game)) {
-                paint.setColor(0x55DCE6E0);
-                paint.setStrokeWidth(3f * px);
-                float x0 = cx, y0 = cy - s * 0.75f;
-                path.reset();
-                path.moveTo(x0, y0);
-                path.cubicTo(x0 + s, y0 + s * 0.2f, x0 - s, y0 + s * 0.6f, x0, y0 + s * 0.9f);
-                path.cubicTo(x0 + s * 0.9f, y0 + s * 1.2f, x0 - s * 0.6f, y0 + s * 1.55f, x0 + s * 0.15f, y0 + s * 1.9f);
-                c.drawPath(path, paint);
-                paint.setStyle(android.graphics.Paint.Style.FILL);
-                c.drawCircle(x0, y0, 4.2f * px, paint);
-            } else {
-                // a crescent: the outer circle's arc where the inner circle, set off to the right, does not cover it
-                paint.setColor(0x55D8D4F0);
-                paint.setStrokeWidth(3f * px);
-                float outer = s * 0.85f, inner = outer * 0.8f, off = outer * 0.5f, my = cy + s * 0.15f;
-                float ix = (outer * outer - inner * inner + off * off) / (2f * off);
-                float iy = (float) Math.sqrt(Math.max(0f, outer * outer - ix * ix));
-                float a1 = (float) Math.toDegrees(Math.atan2(iy, ix)), a2 = (float) Math.toDegrees(Math.atan2(iy, ix - off));
-                c.drawArc(cx - outer, my - outer, cx + outer, my + outer, a1, 360f - 2f * a1, false, paint);
-                c.drawArc(cx + off - inner, my - inner, cx + off + inner, my + inner, a2, 360f - 2f * a2, false, paint);
-            }
-            paint.setStyle(android.graphics.Paint.Style.FILL);
-            paint.setShader(new android.graphics.LinearGradient(0, box.top + h * 0.45f, 0, box.bottom, 0x00000000, 0xA6000000,
-                    android.graphics.Shader.TileMode.CLAMP));
-            c.drawRect(box, paint);
-            paint.setShader(null);
-            c.restore();
-            paint.setStyle(android.graphics.Paint.Style.STROKE);
-            paint.setStrokeWidth((selected || focused ? 2.5f : 1f) * px);
-            paint.setColor(focused ? 0xFFFFFFFF : selected ? GOLD : 0x33FFFFFF);
-            float in = paint.getStrokeWidth() / 2f;
-            c.drawRoundRect(box.left + in, box.top + in, box.right - in, box.bottom - in, r, r, paint);
-        }
-
-        @Override
-        public void setAlpha(int alpha) {
-        }
-
-        @Override
-        public void setColorFilter(android.graphics.ColorFilter filter) {
-        }
-
-        @Override
-        public int getOpacity() {
-            return android.graphics.PixelFormat.TRANSLUCENT;
+        float scale = selected ? 1f : 0.94f;
+        v.animate().alpha(selected ? 1f : 0.6f).scaleX(scale).scaleY(scale).translationZ(selected ? dp(10) : 0)
+                .setDuration(240).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+        if (picked && v.getVisibility() == android.view.View.VISIBLE) {
+            d.sweep();
         }
     }
 
@@ -670,10 +655,12 @@ public class SetupActivity extends Activity {
     private TextView play;      // starts the game (a normal launch waits for it)
     private boolean playPressed;
 
+    /** The heading of a part of a panel, in the covers' book serif. */
     private TextView sectionLabel(String text) {
         TextView t = new TextView(this);
-        t.setTextColor(INK_MUTED);
-        t.setTextSize(13);
+        t.setTextColor(PARCHMENT);
+        t.setTextSize(15);
+        t.setTypeface(SERIF_BOLD);
         t.setText(text);
         return t;
     }
@@ -683,6 +670,8 @@ public class SetupActivity extends Activity {
     private LinearLayout launchPanel() {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(16), dp(14), dp(16), dp(14));
+        col.setBackground(panel());
 
         // HP2: the saved games (six slots, each with the picture of its level) or a new game
         slotsBox = new LinearLayout(this);
@@ -727,7 +716,7 @@ public class SetupActivity extends Activity {
         LinearLayout segments = new LinearLayout(this);
         segments.setOrientation(LinearLayout.HORIZONTAL);
         segments.setPadding(dp(3), dp(3), dp(3), dp(3));
-        segments.setBackground(rounded(0x14FFFFFF, 14, 0x22FFFFFF));
+        segments.setBackground(track());
         glPill = segment("OpenGL ES", "opengl");
         vulkanPill = segment("Vulkan", "vulkan");
         segments.addView(glPill, new LinearLayout.LayoutParams(dp(124), dp(38)));
@@ -806,7 +795,7 @@ public class SetupActivity extends Activity {
                 hdPick.setTextSize(12);
                 hdPick.setText(tr("Choose a zip instead"));
                 hdPick.setPadding(dp(10), dp(6), dp(10), dp(6));
-                hdPick.setBackground(roundedFocus(0x14FFFFFF, 14, 0x26FFFFFF));
+                hdPick.setBackground(roundedFocus(0x14FFFFFF, 14, 0x4DE8C15A));
                 hdPick.setFocusable(true);
                 hdPick.setOnClickListener(new android.view.View.OnClickListener() {
                     public void onClick(android.view.View v) {
@@ -1097,18 +1086,28 @@ public class SetupActivity extends Activity {
 
         bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         bar.setIndeterminate(false);
-        bar.setProgressTintList(android.content.res.ColorStateList.valueOf(GOLD));
-        bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0x33FFFFFF));
+        bar.setProgressDrawable(LauncherArt.progress(dp(1)));
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(6));
         bp.topMargin = dp(6);
         f.addView(bar, bp);
 
-        play = new TextView(this);
+        // Play: gold, and a light passes over it when it appears (the game is ready)
+        play = new TextView(this) {
+            @Override
+            protected void onVisibilityChanged(android.view.View changed, int visibility) {
+                super.onVisibilityChanged(changed, visibility);
+                if (changed == this && visibility == VISIBLE && getBackground() instanceof LauncherArt.Gold) {
+                    ((LauncherArt.Gold) getBackground()).sweep(250);
+                }
+            }
+        };
         play.setTextSize(17);
         play.setGravity(Gravity.CENTER);
-        play.setTextColor(0xFF1C1505);
-        play.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        play.setTextColor(LauncherArt.INK_ON_GOLD);
+        play.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
+        play.setLetterSpacing(0.03f);
         play.setFocusable(true);
+        pressable(play);
         play.setOnClickListener(new android.view.View.OnClickListener() {
             public void onClick(android.view.View v) {
                 if (isPs1()) {
@@ -1138,7 +1137,9 @@ public class SetupActivity extends Activity {
         stylePlay();
         updatePlayLabel();
         play.setVisibility(android.view.View.GONE);
-        f.addView(play, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)));
+        LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(52));
+        pl.topMargin = dp(2);
+        f.addView(play, pl);
         return f;
     }
 
@@ -1198,6 +1199,7 @@ public class SetupActivity extends Activity {
             styleCover(hp2Pill, "hp2".equals(game));
             styleCover(hp3Pill, "hp3".equals(game));
         }
+        if (sky != null) sky.setGame(game);
         // the HD textures are HP1's: the packs are upscales of HP1's own textures, so the box is hidden for HP2 and for HP3
         if (hdOptions != null) {
             for (android.view.View v : hdOptions) {
@@ -1292,16 +1294,19 @@ public class SetupActivity extends Activity {
     private LinearLayout shelfColumn(boolean wide) {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
+        // one switch of three halves: the platform on is gold
         LinearLayout tabs = new LinearLayout(this);
         tabs.setOrientation(LinearLayout.HORIZONTAL);
+        tabs.setPadding(dp(3), dp(3), dp(3), dp(3));
+        tabs.setBackground(track());
         tabPc = platformTab("PC", "pc");
         tabPs1 = platformTab("PS1", "ps1");
         tabPs2 = platformTab("PS2", "ps2");
-        LinearLayout.LayoutParams t1 = new LinearLayout.LayoutParams(0, dp(40), 1f);
-        LinearLayout.LayoutParams t2 = new LinearLayout.LayoutParams(0, dp(40), 1f);
-        LinearLayout.LayoutParams t3 = new LinearLayout.LayoutParams(0, dp(40), 1f);
-        t2.leftMargin = dp(8);
-        t3.leftMargin = dp(8);
+        LinearLayout.LayoutParams t1 = new LinearLayout.LayoutParams(0, dp(34), 1f);
+        LinearLayout.LayoutParams t2 = new LinearLayout.LayoutParams(0, dp(34), 1f);
+        LinearLayout.LayoutParams t3 = new LinearLayout.LayoutParams(0, dp(34), 1f);
+        t2.leftMargin = dp(3);
+        t3.leftMargin = dp(3);
         tabs.addView(tabPc, t1);
         tabs.addView(tabPs1, t2);
         tabs.addView(tabPs2, t3);
@@ -1317,7 +1322,8 @@ public class SetupActivity extends Activity {
     private TextView platformTab(String label, final String platform) {
         TextView b = new TextView(this);
         b.setText(label);
-        b.setTextSize(15);
+        b.setTextSize(14);
+        b.setLetterSpacing(0.06f);
         b.setGravity(Gravity.CENTER);
         b.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         b.setFocusable(true);
@@ -1387,15 +1393,15 @@ public class SetupActivity extends Activity {
 
     private void styleTab(TextView tab, boolean on) {
         if (tab == null) return;
-        tab.setTextColor(on ? 0xFF1A1A1A : 0xFFFFFFFF);
-        tab.setBackground(rounded(on ? GOLD : 0x1FFFFFFF, 20, on ? 0 : 0x33FFFFFF));
+        tab.setTextColor(on ? LauncherArt.INK_ON_GOLD : 0xCCF1E6CC);
+        tab.setBackground(on ? new LauncherArt.Gold(dp(1), 12) : roundedFocus(0x00000000, 12, 0));
     }
 
     private LinearLayout buildPs1Panel() {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(14), dp(12), dp(14), dp(12));
-        panel.setBackground(rounded(0x14FFFFFF, 14, 0x22FFFFFF));
+        panel.setBackground(panel());
 
         ps1Title = new TextView(this);
         ps1Title.setTextColor(GOLD);
@@ -1431,7 +1437,7 @@ public class SetupActivity extends Activity {
         LinearLayout segments = new LinearLayout(this);
         segments.setOrientation(LinearLayout.HORIZONTAL);
         segments.setPadding(dp(3), dp(3), dp(3), dp(3));
-        segments.setBackground(rounded(0x14FFFFFF, 14, 0x22FFFFFF));
+        segments.setBackground(track());
         ps1GlPill = ps1RendererSegment("OpenGL ES", Ps1Setup.RENDERER_OPENGL);
         ps1SoftPill = ps1RendererSegment(tr("Software"), Ps1Setup.RENDERER_SOFTWARE);
         segments.addView(ps1GlPill, new LinearLayout.LayoutParams(dp(124), dp(38)));
@@ -1571,7 +1577,7 @@ public class SetupActivity extends Activity {
         for (int i = 0; i < 4; i++) {
             boolean on = i + 1 == scale && !software;
             ps1ScaleButtons[i].setTextColor(on ? 0xFF1A1A1A : 0xFFFFFFFF);
-            ps1ScaleButtons[i].setBackground(rounded(on ? GOLD : 0x1FFFFFFF, 24, on ? 0 : 0x33FFFFFF));
+            ps1ScaleButtons[i].setBackground(on ? new LauncherArt.Gold(dp(1), 24) : roundedFocus(0x14FFFFFF, 24, 0x4DE8C15A));
             ps1ScaleButtons[i].setAlpha(software ? 0.4f : 1f);
             ps1ScaleButtons[i].setEnabled(!software);
         }
@@ -1686,7 +1692,7 @@ public class SetupActivity extends Activity {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(14), dp(12), dp(14), dp(12));
-        panel.setBackground(rounded(0x14FFFFFF, 14, 0x22FFFFFF));
+        panel.setBackground(panel());
 
         ps2Title = new TextView(this);
         ps2Title.setTextColor(GOLD);
@@ -2120,13 +2126,27 @@ public class SetupActivity extends Activity {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
         c.setPadding(dp(6), dp(6), dp(6), dp(8));
-        c.setBackground(roundedFocus(selected ? 0x1FE8C15A : 0x10FFFFFF, 14, selected ? GOLD : 0x1FFFFFFF));
+        if (value == null) {
+            // an empty slot: only a dashed outline
+            android.graphics.drawable.GradientDrawable empty = rounded(0x00000000, 14, 0);
+            empty.setStroke(dp(1), 0x47F1E6CC, dp(4), dp(3));
+            c.setBackground(empty);
+        } else {
+            c.setBackground(roundedFocus(selected ? 0x29E8C15A : 0x66070918, 14, selected ? GOLD : 0x26F1E6CC));
+        }
         android.widget.ImageView image = new android.widget.ImageView(this);
         image.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
-        image.setBackground(rounded(0xFF0E1130, 10, 0));
+        android.graphics.drawable.GradientDrawable well = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, new int[] { 0xFF1A1F45, 0xFF0A0C20 });
+        well.setCornerRadius(dp(10));
+        image.setBackground(well);
         image.setClipToOutline(true);
         if (pic != null) {
             image.setImageBitmap(pic);
+        } else if ("new".equals(value)) {
+            // a new game: a gold spark in the picture's place
+            image.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+            image.setImageDrawable(new LauncherArt.Glyph(LauncherArt.Glyph.SPARK, GOLD, dp(22)));
         }
         c.addView(image, new LinearLayout.LayoutParams(dp(112), dp(63)));
         TextView t = new TextView(this);
@@ -2207,7 +2227,9 @@ public class SetupActivity extends Activity {
     }
 
     private void stylePlay() {
-        play.setBackground(rounded(GOLD, 25, play.isFocused() ? 0xFFFFFFFF : 0));
+        if (!(play.getBackground() instanceof LauncherArt.Gold)) {
+            play.setBackground(new LauncherArt.Gold(dp(1), 26)); // draws the gamepad's focus ring itself
+        }
     }
 
     static final String PREF_KEEP = "keepRenderer";       // tr("Remember my choice")
@@ -2266,9 +2288,15 @@ public class SetupActivity extends Activity {
     }
 
     private void stylePill(TextView b, boolean selected) {
-        b.setTextColor(selected ? 0xFF1A1A1A : 0xCCFFFFFF);
+        b.setTextColor(selected ? LauncherArt.INK_ON_GOLD : 0xCCF1E6CC);
         b.setTypeface(android.graphics.Typeface.DEFAULT, selected ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
-        b.setBackground(rounded(selected ? GOLD : 0x00000000, 11, b.isFocused() ? 0xFFFFFFFF : 0));
+        if (selected) {
+            if (!(b.getBackground() instanceof LauncherArt.Gold)) b.setBackground(new LauncherArt.Gold(dp(1), 12)); // its own focus ring
+        } else {
+            android.graphics.drawable.GradientDrawable d = rounded(0x00000000, 12, 0);
+            if (b.isFocused()) d.setStroke(dp(2), 0xFFFFFFFF);
+            b.setBackground(d);
+        }
     }
 
     private void chooseRenderer(String value) {
@@ -2879,7 +2907,7 @@ public class SetupActivity extends Activity {
 
     // The problem screens: a card in the settings panel's style (gold accent, dark card, gold main button). The text scrolls, so a
     // long error never pushes the buttons off a small or landscape screen.
-    static final int GOLD = 0xFFE8C15A, CARD = 0xF2181722, MUTED = 0x99FFFFFF;
+    static final int GOLD = 0xFFE8C15A, CARD = 0xF20C0F2A, MUTED = 0x99FFFFFF; // the cards in the night sky's ink
 
     private int dp(float v) {
         return Math.round(v * getResources().getDisplayMetrics().density);
@@ -2910,11 +2938,12 @@ public class SetupActivity extends Activity {
         b.setText(label);
         b.setTextSize(16);
         b.setGravity(Gravity.CENTER);
-        b.setTextColor(primary ? 0xFF1A1A1A : 0xFFFFFFFF);
         b.setTypeface(android.graphics.Typeface.DEFAULT, primary ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
         b.setPadding(dp(22), dp(11), dp(22), dp(11));
-        b.setBackground(rounded(primary ? GOLD : 0x1FFFFFFF, 24, primary ? 0 : 0x33FFFFFF));
+        b.setTextColor(primary ? LauncherArt.INK_ON_GOLD : PARCHMENT);
+        b.setBackground(primary ? new LauncherArt.Gold(dp(1), 24) : roundedFocus(0x14FFFFFF, 24, 0x4DE8C15A));
         b.setOnClickListener(onClick);
+        pressable(b);
         return b;
     }
 
@@ -2922,7 +2951,7 @@ public class SetupActivity extends Activity {
     private LinearLayout cardWithHeader(android.widget.FrameLayout screen, String title) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(rounded(CARD, 20, 0x33FFFFFF));
+        card.setBackground(rounded(CARD, 20, 0x4DE8C15A));
         card.setPadding(dp(24), dp(20), dp(24), dp(18));
 
         // header: a gold accent and the title, the app's name on the right
@@ -2965,9 +2994,7 @@ public class SetupActivity extends Activity {
     private void showCard(String title, String message, String primaryLabel, android.view.View.OnClickListener primary,
                           String secondaryLabel, android.view.View.OnClickListener secondary,
                           String thirdLabel, android.view.View.OnClickListener third) {
-        android.widget.FrameLayout screen = new android.widget.FrameLayout(this);
-        screen.setBackgroundColor(0xFF000000);
-        screen.setPadding(dp(16), dp(16), dp(16), dp(16));
+        android.widget.FrameLayout screen = skyScreen();
 
         LinearLayout card = cardWithHeader(screen, title);
 
@@ -3019,6 +3046,7 @@ public class SetupActivity extends Activity {
         int width = Math.min(getResources().getDisplayMetrics().widthPixels - dp(32), dp(760));
         android.widget.FrameLayout.LayoutParams cl = new android.widget.FrameLayout.LayoutParams(width,
                 android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        cl.setMargins(dp(16), dp(16), dp(16), dp(16));
         screen.addView(card, cl);
         setContentView(screen);
     }
@@ -3069,7 +3097,7 @@ public class SetupActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.VERTICAL);
         row.setPadding(dp(14), dp(12), dp(14), dp(12));
-        row.setBackground(rounded(0x14FFFFFF, 14, 0x22FFFFFF));
+        row.setBackground(panel());
 
         TextView name = new TextView(this);
         name.setTextColor(GOLD);
@@ -3540,9 +3568,7 @@ public class SetupActivity extends Activity {
     /** The launcher's settings page: the folder of each game (the two are independent; either may be missing). */
     private void showFolderSettings() {
         inFolderSettings = true;
-        android.widget.FrameLayout screen = new android.widget.FrameLayout(this);
-        screen.setBackgroundColor(0xFF000000);
-        screen.setPadding(dp(16), dp(16), dp(16), dp(16));
+        android.widget.FrameLayout screen = skyScreen();
         LinearLayout card = cardWithHeader(screen, tr("Game folders"));
 
         android.widget.ScrollView scroll = new android.widget.ScrollView(this);
@@ -3577,7 +3603,9 @@ public class SetupActivity extends Activity {
         card.addView(footer, fl);
 
         int width = Math.min(getResources().getDisplayMetrics().widthPixels - dp(32), dp(760));
-        screen.addView(card, new android.widget.FrameLayout.LayoutParams(width, android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        android.widget.FrameLayout.LayoutParams cl = new android.widget.FrameLayout.LayoutParams(width, android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        cl.setMargins(dp(16), dp(16), dp(16), dp(16));
+        screen.addView(card, cl);
         setContentView(screen);
     }
 
