@@ -127,30 +127,30 @@ public class SetupActivity extends Activity {
         // The start screen: the name and the links along the top, the games as covers on the left (the one to play lit),
         // the saved games and the renderer on the right, and Play pinned under them, so it never scrolls away. On a screen
         // too narrow for two columns the covers go above the rest. Everything in dp/sp (Interface size scales it all).
-        // Behind it all the night sky (LauncherArt.Sky), lit in the colour of the game picked.
+        // Behind it all the night sky (LauncherArt.Sky), lit in the colour of the game picked: the stage every screen stands on
+        // (LauncherMotion.Stage), so going to a card and back hands one screen over to the other over the same sky.
         android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
         float widthDp = Math.max(dm.widthPixels, dm.heightPixels) / dm.density; // the activity is landscape
         boolean wide = widthDp >= 560;
-        android.widget.FrameLayout screen = new android.widget.FrameLayout(this);
-        sky = new LauncherArt.Sky(this);
-        screen.addView(sky, new android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
-                android.widget.FrameLayout.LayoutParams.MATCH_PARENT));
+        stage = new LauncherMotion.Stage(this);
+        sky = stage.sky;
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(24), dp(12), dp(24), dp(14));
-        screen.addView(root, new android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
-                android.widget.FrameLayout.LayoutParams.MATCH_PARENT));
-        root.addView(topBar(), new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        LinearLayout top = topBar();
+        root.addView(top, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         LinearLayout covers = shelfColumn(wide);
         LinearLayout details = detailsHolder();
         LinearLayout footer = footer();
         LinearLayout.LayoutParams bodyLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
         bodyLp.topMargin = dp(12);
+        android.view.View detailsSide; // what comes in from the right (wide: the details with Play under them)
         if (wide) {
             LinearLayout body = new LinearLayout(this);
             body.setOrientation(LinearLayout.HORIZONTAL);
             body.addView(covers, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT));
             LinearLayout right = new LinearLayout(this);
+            detailsSide = right;
             right.setOrientation(LinearLayout.VERTICAL);
             android.widget.ScrollView scroll = new android.widget.ScrollView(this);
             scroll.addView(details);
@@ -167,28 +167,39 @@ public class SetupActivity extends Activity {
             LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             dl.topMargin = dp(8);
             col.addView(details, dl);
+            detailsSide = details;
             android.widget.ScrollView scroll = new android.widget.ScrollView(this);
             scroll.setVerticalFadingEdgeEnabled(true);
             scroll.addView(col);
             root.addView(scroll, bodyLp);
             root.addView(footer, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         }
+        // The start screen comes in part by part: the top bar drops in, the switch above the covers, the covers rise one after the
+        // other (styleCover), the details come in from the right and Play last. Still when the system's animations are off.
+        boolean motion = LauncherArt.motion(this);
+        coversEntering = motion;
         applyPlatform();
-        startScreen = screen;
-        setContentView(startScreen);
+        coversEntering = false;
+        startScreen = root;
+        stage.show(root, false, false);
+        setContentView(stage);
+        if (motion) {
+            LauncherMotion.enter(top, 0, -14, 0);
+            LauncherMotion.enter(platformSwitch, 0, -10, 70);
+            LauncherMotion.enter(detailsSide, wide ? 28 : 0, wide ? 0 : 24, 200);
+            if (!wide) LauncherMotion.enter(footer, 0, 16, 300);
+        }
         checkUpdatesQuietly();
     }
 
-    private LauncherArt.Sky sky; // the start screen's background
+    private LauncherMotion.Stage stage; // the launcher's window: the night sky and the screen shown over it
+    private LauncherArt.Sky sky;        // the stage's sky
+    private boolean coversEntering;     // the start screen is coming in: styleCover lets the covers rise one after the other
 
-    /** A screen of its own (a card: the folder settings, a problem) over the same night sky, lit for the game picked. */
+    /** A screen of its own (a card: the folder settings, a problem) to put on the stage, over the night sky lit for the game picked. */
     private android.widget.FrameLayout skyScreen() {
-        android.widget.FrameLayout screen = new android.widget.FrameLayout(this);
-        LauncherArt.Sky back = new LauncherArt.Sky(this);
-        back.setGame(isPs2() ? "hp2" : isPs1() ? ps1Game() : chosenGame());
-        screen.addView(back, new android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
-                android.widget.FrameLayout.LayoutParams.MATCH_PARENT));
-        return screen;
+        sky.setGame(isPs2() ? "hp2" : isPs1() ? ps1Game() : chosenGame());
+        return new android.widget.FrameLayout(this);
     }
 
     /** The panels over the sky (the details on the right, each game's folder card): dark ink with a gilt hairline. */
@@ -356,6 +367,7 @@ public class SetupActivity extends Activity {
     private void checkUpdates(final boolean manual) {
         if (manual) {
             android.widget.Toast.makeText(this, tr("Looking for updates..."), android.widget.Toast.LENGTH_SHORT).show();
+            spinUpdateIcon(0); // until the answer comes (finishUpdateCheck)
         }
         new Thread(new Runnable() {
             public void run() {
@@ -378,6 +390,7 @@ public class SetupActivity extends Activity {
     }
 
     private void finishUpdateCheck(UpdateRules.Candidate found, String error, boolean manual) {
+        spinUpdateIcon(-1);
         android.util.Log.i("flipendo", "update check (" + (manual ? "asked" : "automatic") + "): installed " + LogReport.version(this)
                 + ", " + (error != null ? "failed: " + error : found != null ? "release " + found.tag + " is out" : "nothing newer"));
         if (isFinishing()) return;
@@ -387,6 +400,7 @@ public class SetupActivity extends Activity {
         }
         availableUpdate = found != null && (manual || !found.version().equals(p.getString(PREF_UPDATE_SKIP, ""))) ? found : null;
         refreshUpdateChip();
+        if (availableUpdate != null) spinUpdateIcon(2); // the chip turned gold: its arrows go round twice
         if (error != null) {
             if (manual) {
                 android.widget.Toast.makeText(this, tr("Could not look for updates: ") + error, android.widget.Toast.LENGTH_LONG).show();
@@ -552,7 +566,20 @@ public class SetupActivity extends Activity {
         return c;
     }
 
+    /** The arrows of the Updates chip go round: on and on while updates are looked for (0), `turns` times when one is found, -1 stops them. */
+    private void spinUpdateIcon(int turns) {
+        android.graphics.drawable.Drawable d = updateChip != null ? updateChip.getCompoundDrawablesRelative()[0] : null;
+        if (!(d instanceof LauncherArt.Glyph)) return;
+        if (turns < 0 || !LauncherArt.motion(this)) {
+            ((LauncherArt.Glyph) d).stop();
+        } else {
+            ((LauncherArt.Glyph) d).spin(turns);
+        }
+    }
+
     private void chipIcon(TextView c, int glyph, int color) {
+        android.graphics.drawable.Drawable old = c.getCompoundDrawablesRelative()[0];
+        if (old instanceof LauncherArt.Glyph) ((LauncherArt.Glyph) old).stop(); // a spinning icon is replaced: its turning ends with it
         LauncherArt.Glyph g = new LauncherArt.Glyph(glyph, color, dp(16));
         g.setBounds(0, 0, dp(16), dp(16));
         c.setCompoundDrawablesRelative(g, null, null, null);
@@ -577,6 +604,7 @@ public class SetupActivity extends Activity {
                 : new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f);
         c3.leftMargin = dp(12);
         if (hp3Present()) row.addView(hp3Pill, c3);
+        LauncherMotion.smooth(row, false); // a cover the tab hides leaves and the others slide over; one coming back grows in (showCover)
         return row;
     }
 
@@ -636,19 +664,47 @@ public class SetupActivity extends Activity {
     }
 
     /** The chosen game's cover is lit with a gold edge and stands forward, the others dim and step back; a gamepad's focus is a
-     *  white edge. A cover that has just been picked has a light pass over it, and the sky takes its colour (showGame). */
+     *  white edge. A cover that has just been picked has a light pass over it, and the sky takes its colour (showGame). While the
+     *  start screen comes in (coversEntering) the covers rise into place one after the other. */
     private void styleCover(android.view.View v, boolean selected) {
         LauncherArt.Cover d = (LauncherArt.Cover) v.getBackground();
         boolean picked = selected && !d.selected;
         d.selected = selected;
         d.focused = v.isFocused();
         d.invalidateSelf();
-        float scale = selected ? 1f : 0.94f;
-        v.animate().alpha(selected ? 1f : 0.6f).scaleX(scale).scaleY(scale).translationZ(selected ? dp(10) : 0)
-                .setDuration(240).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
-        if (picked && v.getVisibility() == android.view.View.VISIBLE) {
-            d.sweep();
+        if (v.getVisibility() != android.view.View.VISIBLE) {
+            return; // hidden by the tab (fading out, smooth): it gets its look when it comes back (showCover)
         }
+        float scale = selected ? 1f : 0.94f;
+        long delay = 0, duration = 340, sweepDelay = 120;
+        android.animation.TimeInterpolator ease = LauncherMotion.GLIDE;
+        if (coversEntering) {
+            v.setAlpha(0f);
+            v.setTranslationY(dp(30));
+            v.setScaleX(0.9f);
+            v.setScaleY(0.9f);
+            delay = 140 + 90L * (v == hp1Pill ? 0 : v == hp2Pill ? 1 : 2);
+            duration = 720;
+            sweepDelay = delay + 420;
+            ease = LauncherMotion.SETTLE;
+        }
+        v.animate().alpha(selected ? 1f : 0.6f).scaleX(scale).scaleY(scale).translationY(0f).translationZ(selected ? dp(10) : 0)
+                .setStartDelay(delay).setDuration(duration).setInterpolator(ease).start();
+        if (picked) {
+            d.sweep(sweepDelay);
+        }
+    }
+
+    /** Shows or hides a cover (a tab without that game): one coming back starts small and faded, and styleCover grows it in. */
+    private void showCover(android.view.View v, boolean show) {
+        if (v == null) return;
+        if (show && v.getVisibility() != android.view.View.VISIBLE && LauncherArt.motion(this)) {
+            v.animate().cancel();
+            v.setAlpha(0f);
+            v.setScaleX(0.86f);
+            v.setScaleY(0.86f);
+        }
+        v.setVisibility(show ? android.view.View.VISIBLE : android.view.View.GONE);
     }
 
     private TextView vulkanPill, glPill;
@@ -713,8 +769,8 @@ public class SetupActivity extends Activity {
         rendererRow.setOrientation(LinearLayout.HORIZONTAL);
         rendererRow.setGravity(Gravity.CENTER_VERTICAL);
         rendererRow.addView(sectionLabel(tr("Renderer")), new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        LinearLayout segments = new LinearLayout(this);
-        segments.setOrientation(LinearLayout.HORIZONTAL);
+        LauncherMotion.Switch segments = new LauncherMotion.Switch(this, dp(1), 12, LauncherArt.INK_ON_GOLD, 0xCCF1E6CC);
+        rendererSwitch = segments;
         segments.setPadding(dp(3), dp(3), dp(3), dp(3));
         segments.setBackground(track());
         glPill = segment("OpenGL ES", "opengl");
@@ -809,6 +865,10 @@ public class SetupActivity extends Activity {
                 hdOptions = new android.view.View[] { hd, hdHint, hdPick };
             }
         }
+        // another game: the saved games, the HD textures and the delete button fade in or out while the panel grows or shrinks
+        LauncherMotion.smooth(col);
+        LauncherMotion.smooth(engineOptions);
+        LauncherMotion.smooth(slotsBox);
         return col;
     }
 
@@ -1140,6 +1200,7 @@ public class SetupActivity extends Activity {
         LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(52));
         pl.topMargin = dp(2);
         f.addView(play, pl);
+        LauncherMotion.smooth(f); // the progress hands over to Play: it fades out, Play rises in
         return f;
     }
 
@@ -1294,9 +1355,9 @@ public class SetupActivity extends Activity {
     private LinearLayout shelfColumn(boolean wide) {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        // one switch of three halves: the platform on is gold
-        LinearLayout tabs = new LinearLayout(this);
-        tabs.setOrientation(LinearLayout.HORIZONTAL);
+        // one switch of three halves: the platform on is gold, and the gold glides to the one picked
+        LauncherMotion.Switch tabs = new LauncherMotion.Switch(this, dp(1), 12, LauncherArt.INK_ON_GOLD, 0xCCF1E6CC);
+        platformSwitch = tabs;
         tabs.setPadding(dp(3), dp(3), dp(3), dp(3));
         tabs.setBackground(track());
         tabPc = platformTab("PC", "pc");
@@ -1326,6 +1387,7 @@ public class SetupActivity extends Activity {
         b.setLetterSpacing(0.06f);
         b.setGravity(Gravity.CENTER);
         b.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        b.setBackground(roundedFocus(0x00000000, 12, 0)); // the gold is the switch's (platformSwitch); a gamepad's focus is a white ring
         b.setFocusable(true);
         b.setOnClickListener(new android.view.View.OnClickListener() {
             public void onClick(android.view.View v) { setPlatform(platform); }
@@ -1355,21 +1417,22 @@ public class SetupActivity extends Activity {
         holder.addView(pcPanel, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         holder.addView(ps1Panel, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         holder.addView(ps2Panel, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        LauncherMotion.smooth(holder); // another tab: its panel fades in as the other one fades out
         return holder;
     }
+
+    private LauncherMotion.Switch platformSwitch, rendererSwitch, ps1RendererSwitch; // PC | PS1 | PS2, OpenGL ES | Vulkan, OpenGL ES | Software
 
     /** Shows the tab that is on: its panel, its covers and what the footer says. */
     private void applyPlatform() {
         final boolean ps2 = isPs2();
         final boolean ps1 = isPs1();
-        styleTab(tabPc, !ps1 && !ps2);
-        styleTab(tabPs1, ps1);
-        styleTab(tabPs2, ps2);
+        if (platformSwitch != null) platformSwitch.choose(ps2 ? 2 : ps1 ? 1 : 0);
         if (pcPanel != null) pcPanel.setVisibility(ps1 || ps2 ? android.view.View.GONE : android.view.View.VISIBLE);
         if (ps1Panel != null) ps1Panel.setVisibility(ps1 ? android.view.View.VISIBLE : android.view.View.GONE);
         if (ps2Panel != null) ps2Panel.setVisibility(ps2 ? android.view.View.VISIBLE : android.view.View.GONE);
-        if (hp3Pill != null) hp3Pill.setVisibility(ps1 || ps2 ? android.view.View.GONE : android.view.View.VISIBLE);
-        if (hp1Pill != null) hp1Pill.setVisibility(ps2 ? android.view.View.GONE : android.view.View.VISIBLE);   // the PS2 tab has HP2 only
+        showCover(hp3Pill, !ps1 && !ps2);
+        showCover(hp1Pill, !ps2);   // the PS2 tab has HP2 only
         if (play != null) {
             if (ps1 || ps2) {
                 // PS1 needs no unpacking: Play is there at once, the PC game's progress is out of the way
@@ -1389,12 +1452,6 @@ public class SetupActivity extends Activity {
             }
         }
         showGame();
-    }
-
-    private void styleTab(TextView tab, boolean on) {
-        if (tab == null) return;
-        tab.setTextColor(on ? LauncherArt.INK_ON_GOLD : 0xCCF1E6CC);
-        tab.setBackground(on ? new LauncherArt.Gold(dp(1), 12) : roundedFocus(0x00000000, 12, 0));
     }
 
     private LinearLayout buildPs1Panel() {
@@ -1434,8 +1491,8 @@ public class SetupActivity extends Activity {
         rendererRow.setOrientation(LinearLayout.HORIZONTAL);
         rendererRow.setGravity(Gravity.CENTER_VERTICAL);
         rendererRow.addView(sectionLabel(tr("Renderer")), new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        LinearLayout segments = new LinearLayout(this);
-        segments.setOrientation(LinearLayout.HORIZONTAL);
+        LauncherMotion.Switch segments = new LauncherMotion.Switch(this, dp(1), 12, LauncherArt.INK_ON_GOLD, 0xCCF1E6CC);
+        ps1RendererSwitch = segments;
         segments.setPadding(dp(3), dp(3), dp(3), dp(3));
         segments.setBackground(track());
         ps1GlPill = ps1RendererSegment("OpenGL ES", Ps1Setup.RENDERER_OPENGL);
@@ -1528,6 +1585,7 @@ public class SetupActivity extends Activity {
         b.setText(text);
         b.setTextSize(15);
         b.setGravity(Gravity.CENTER);
+        b.setBackground(roundedFocus(0x00000000, 12, 0)); // the gold is the switch's (ps1RendererSwitch)
         b.setFocusable(true);
         b.setOnClickListener(new android.view.View.OnClickListener() {
             public void onClick(android.view.View v) {
@@ -1568,6 +1626,7 @@ public class SetupActivity extends Activity {
 
         // the software renderer draws at the PS1's own resolution: the scale buttons are dimmed and do nothing for it
         boolean software = Ps1Setup.RENDERER_SOFTWARE.equals(Ps1Setup.renderer(p.getString(Ps1Setup.PREF_RENDERER, null)));
+        ps1RendererSwitch.choose(software ? 1 : 0);
         stylePill(ps1GlPill, !software);
         stylePill(ps1SoftPill, software);
         ps1RendererHint.setText(software
@@ -2023,6 +2082,7 @@ public class SetupActivity extends Activity {
         boolean two = isHp2();
         slotsBox.setVisibility(two ? android.view.View.VISIBLE : android.view.View.GONE);
         if (!two) {
+            slotsShownStart = null;
             updatePlayLabel();
             return;
         }
@@ -2059,6 +2119,7 @@ public class SetupActivity extends Activity {
         }
 
         slotsRow.removeAllViews();
+        selectedSlot = null;
         slotsRow.addView(slotCard(tr("New game"), tr("Start from the beginning"), null, "new", start.equals("new")));
         for (int i = 0; i < 6; i++) {
             String title = tr("Slot ") + (i + 1);
@@ -2075,8 +2136,18 @@ public class SetupActivity extends Activity {
             }
             slotsRow.addView(slotCard(title, sub, pic, slots[i].exists ? "load:" + i : null, start.equals("load:" + i)));
         }
+        // the row coming into view (HP2 picked) has its cards come in one after the other; a slot just picked pops into place
+        if (slotsShownStart == null) {
+            LauncherMotion.cascade(slotsRow, 18, 45);
+        } else if (!start.equals(slotsShownStart) && selectedSlot != null) {
+            LauncherMotion.pop(selectedSlot);
+        }
+        slotsShownStart = start;
         updatePlayLabel();
     }
+
+    private String slotsShownStart;              // the choice the slots row shows (null: the row is not shown)
+    private android.view.View selectedSlot;      // its card
 
     /** Asks, then deletes the selected saved game: its Save<N> file and the slot's info (Slot<N>.txt) in the save folder. */
     private void askDeleteSave() {
@@ -2167,7 +2238,9 @@ public class SetupActivity extends Activity {
         lp.rightMargin = dp(8);
         c.setLayoutParams(lp);
         c.setAlpha(value == null ? 0.5f : 1f);
+        if (selected) selectedSlot = c;
         if (value != null) {
+            pressable(c);
             c.setFocusable(true);
             c.setOnClickListener(new android.view.View.OnClickListener() {
                 public void onClick(android.view.View v) {
@@ -2216,6 +2289,7 @@ public class SetupActivity extends Activity {
         b.setText(text);
         b.setTextSize(15);
         b.setGravity(Gravity.CENTER);
+        b.setBackground(roundedFocus(0x00000000, 12, 0)); // the gold is the switch's (rendererSwitch)
         b.setFocusable(true);
         b.setOnClickListener(new android.view.View.OnClickListener() {
             public void onClick(android.view.View v) { chooseRenderer(value); }
@@ -2283,20 +2357,14 @@ public class SetupActivity extends Activity {
         // SurrealEngine: OpenGL ES unless Vulkan was picked (android_main.cpp); HP3: Vulkan unless OpenGL ES was
         boolean gl = isHp3() ? "opengl".equals(r) : !"vulkan".equals(r);
         glPill.setText("opengl-auto".equals(r) ? "OpenGL ES (auto)" : "OpenGL ES");
+        rendererSwitch.choose(gl ? 0 : 1);
         stylePill(vulkanPill, !gl);
         stylePill(glPill, gl);
     }
 
+    /** A half of a renderer switch: bold while chosen. The switch draws the gold under it and tints its text (LauncherMotion.Switch). */
     private void stylePill(TextView b, boolean selected) {
-        b.setTextColor(selected ? LauncherArt.INK_ON_GOLD : 0xCCF1E6CC);
         b.setTypeface(android.graphics.Typeface.DEFAULT, selected ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
-        if (selected) {
-            if (!(b.getBackground() instanceof LauncherArt.Gold)) b.setBackground(new LauncherArt.Gold(dp(1), 12)); // its own focus ring
-        } else {
-            android.graphics.drawable.GradientDrawable d = rounded(0x00000000, 12, 0);
-            if (b.isFocused()) d.setStroke(dp(2), 0xFFFFFFFF);
-            b.setBackground(d);
-        }
     }
 
     private void chooseRenderer(String value) {
@@ -3048,13 +3116,13 @@ public class SetupActivity extends Activity {
                 android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
         cl.setMargins(dp(16), dp(16), dp(16), dp(16));
         screen.addView(card, cl);
-        setContentView(screen);
+        stage.show(screen, true, true);
     }
 
     /** Back from a problem card to the start screen (progress, then the game). */
     private void backToStart() {
         inProblemCard = false;
-        setContentView(startScreen);
+        stage.show(startScreen, false, true);
         bar.setVisibility(android.view.View.VISIBLE);
         status.setVisibility(android.view.View.VISIBLE);
         play.setVisibility(android.view.View.GONE);
@@ -3567,6 +3635,7 @@ public class SetupActivity extends Activity {
 
     /** The launcher's settings page: the folder of each game (the two are independent; either may be missing). */
     private void showFolderSettings() {
+        boolean again = inFolderSettings; // back from the folder picker: the same page with the folder picked, without coming in again
         inFolderSettings = true;
         android.widget.FrameLayout screen = skyScreen();
         LinearLayout card = cardWithHeader(screen, tr("Game folders"));
@@ -3606,7 +3675,7 @@ public class SetupActivity extends Activity {
         android.widget.FrameLayout.LayoutParams cl = new android.widget.FrameLayout.LayoutParams(width, android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
         cl.setMargins(dp(16), dp(16), dp(16), dp(16));
         screen.addView(card, cl);
-        setContentView(screen);
+        stage.show(screen, true, !again);
     }
 
     private void closeFolderSettings() {
@@ -3616,7 +3685,7 @@ public class SetupActivity extends Activity {
             foldersChanged = false;
             backToStart(); // the game is looked for again in its folder
         } else {
-            setContentView(startScreen);
+            stage.show(startScreen, false, true);
         }
         refreshSlots();
     }
@@ -3773,7 +3842,7 @@ public class SetupActivity extends Activity {
     /** Back from the missing-files card to the menu, without looking for the game again. */
     private void leaveProblemCard() {
         inProblemCard = false;
-        setContentView(startScreen);
+        stage.show(startScreen, false, true);
         applyPlatform();
     }
 
@@ -3838,7 +3907,7 @@ public class SetupActivity extends Activity {
             public void run() {
                 status.setText(text);
                 bar.setMax(Math.max(total, 1));
-                bar.setProgress(done);
+                bar.setProgress(done, true); // glides to the new value rather than stepping
             }
         });
     }

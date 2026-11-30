@@ -81,9 +81,10 @@ final class LauncherArt {
     static final class Sky extends View {
         private static final int STARS = 70, CANDLES = 7;
         private static final long FRAME_MS = 33;
+        /** One clock for every sky: a launcher started again (a new language, Interface size) keeps its stars where they were. */
+        private static final long BORN = SystemClock.uptimeMillis();
         private final float px;
         private final boolean motion;
-        private final long born = SystemClock.uptimeMillis();
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF oval = new RectF();
         private final Path flame = new Path();
@@ -156,7 +157,8 @@ final class LauncherArt {
             if (fade != null) fade.cancel();
             mix = 0f;
             fade = ValueAnimator.ofFloat(0f, 1f);
-            fade.setDuration(650);
+            fade.setDuration(700);
+            fade.setInterpolator(LauncherMotion.GLIDE);
             fade.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
                 public void onAnimationUpdate(ValueAnimator a) {
                     mix = (Float) a.getAnimatedValue();
@@ -212,7 +214,7 @@ final class LauncherArt {
         protected void onDraw(Canvas c) {
             if (night == null) return;
             int w = getWidth(), h = getHeight();
-            float t = motion ? (SystemClock.uptimeMillis() - born) / 1000f : 0f;
+            float t = motion ? (SystemClock.uptimeMillis() - BORN) / 1000f : 0f;
             paint.setStyle(Paint.Style.FILL);
             paint.setShader(night);
             paint.setAlpha(255);
@@ -291,12 +293,13 @@ final class LauncherArt {
      * A game's cover, bound like a book: its colour from top to bottom with a grain and a lamp to the upper left, the spine on the
      * left, what the game is named after in metal (the Stone, a cut gem, in gold; the Chamber's serpent in silver; a crescent moon
      * over Azkaban in moonlight), a gilt frame of two rules, and darker at the foot for the title. The chosen one is lit from
-     * inside with a gold edge; a gamepad's focus is a white edge. sweep() passes a light over it once.
+     * inside with a gold edge; a gamepad's focus is a white edge; a finger on it shades it. sweep() passes a light over it once.
      */
     static final class Cover extends Drawable {
         final String game;
         final float px;
         boolean selected, focused;
+        private boolean pressed;
         private float sweep = -1f;
         private ValueAnimator sweeping;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -324,12 +327,12 @@ final class LauncherArt {
                     : new int[] { GOLD_LIGHT, GOLD_DEEP };
         }
 
-        /** A light passes over the cover once (when it is picked). */
-        void sweep() {
+        /** A light passes over the cover once, `delayMs` from now (when it is picked). */
+        void sweep(long delayMs) {
             if (sweeping != null) sweeping.cancel();
             sweeping = ValueAnimator.ofFloat(0f, 1f);
             sweeping.setDuration(950);
-            sweeping.setStartDelay(120);
+            sweeping.setStartDelay(delayMs);
             sweeping.setInterpolator(new DecelerateInterpolator(1.2f));
             sweeping.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
                 public void onAnimationUpdate(ValueAnimator a) {
@@ -415,6 +418,12 @@ final class LauncherArt {
                 c.drawRect(bx - band, box.top - h, bx + band, box.bottom + h, paint);
                 paint.setShader(null);
                 c.restoreToCount(s2);
+            }
+            if (pressed) {
+                paint.setStyle(Paint.Style.FILL);
+                paint.setShader(null);
+                paint.setColor(0x2E000000);
+                c.drawRect(box, paint);
             }
             c.restoreToCount(save);
             // the edge
@@ -504,6 +513,23 @@ final class LauncherArt {
         private void line(float x0, float y0, float x1, float y1) {
             emblem.moveTo(x0, y0);
             emblem.lineTo(x1, y1);
+        }
+
+        @Override
+        public boolean isStateful() {
+            return true;
+        }
+
+        @Override
+        protected boolean onStateChange(int[] state) {
+            boolean p = false;
+            for (int s : state) {
+                if (s == android.R.attr.state_pressed) p = true;
+            }
+            if (p == pressed) return false;
+            pressed = p;
+            invalidateSelf();
+            return true;
         }
 
         @Override
@@ -650,13 +676,15 @@ final class LauncherArt {
         }
     }
 
-    /** The small line icons of the start screen, drawn on a 24-unit square in the colour given. */
+    /** The small line icons of the start screen, drawn on a 24-unit square in the colour given. spin() turns one round its middle. */
     static final class Glyph extends Drawable {
         static final int PLANE = 0, FOLDER = 1, GLOBE = 2, UPDATE = 3, SPARK = 4;
         private final int kind, size;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path path = new Path();
         private final RectF oval = new RectF();
+        private float turn; // degrees
+        private ValueAnimator spinning;
 
         Glyph(int kind, int color, int sizePx) {
             this.kind = kind;
@@ -664,6 +692,35 @@ final class LauncherArt {
             paint.setColor(color);
             paint.setStrokeJoin(Paint.Join.ROUND);
             paint.setStrokeCap(Paint.Cap.ROUND);
+        }
+
+        /** Turns the icon round `turns` times, easing in and out (the update arrows when an update is found); 0: round and round at an
+         *  even pace until stop() (while the updates are looked for). */
+        void spin(int turns) {
+            stop();
+            spinning = ValueAnimator.ofFloat(0f, 360f * Math.max(turns, 1));
+            if (turns <= 0) {
+                spinning.setDuration(1100);
+                spinning.setRepeatCount(ValueAnimator.INFINITE);
+                spinning.setInterpolator(new android.view.animation.LinearInterpolator());
+            } else {
+                spinning.setDuration(700L + 500L * turns);
+                spinning.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
+            }
+            spinning.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                public void onAnimationUpdate(ValueAnimator a) {
+                    turn = (Float) a.getAnimatedValue() % 360f;
+                    invalidateSelf();
+                }
+            });
+            spinning.start();
+        }
+
+        void stop() {
+            if (spinning != null) spinning.cancel();
+            spinning = null;
+            turn = 0f;
+            invalidateSelf();
         }
 
         @Override
@@ -683,6 +740,7 @@ final class LauncherArt {
             int save = c.save();
             c.translate(b.left + (b.width() - 24f * k) / 2f, b.top + (b.height() - 24f * k) / 2f);
             c.scale(k, k);
+            if (turn != 0f) c.rotate(turn, 12f, 12f);
             path.reset();
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(1.9f);
