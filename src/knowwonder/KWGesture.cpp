@@ -6,8 +6,19 @@
 #include "VM/NativeFunc.h"
 #include "Engine.h"
 #include "KWParticleFX.h"
+#include <atomic>
 #include <cmath>
 #include <set>
+
+// Touch drawing (a finger wobbles where a mouse does not): always on Android; in the browser while the page's touch controls are in use (web/touch_state.cpp)
+#if defined(__EMSCRIPTEN__)
+extern std::atomic<bool> g_touchPlay;
+static bool TouchGestures() { return g_touchPlay.load(); }
+#elif defined(__ANDROID__)
+static bool TouchGestures() { return true; }
+#else
+static bool TouchGestures() { return false; }
+#endif
 
 // Gesture (native class in HP1 Engine.dll): a spell shape drawn with the mouse. Points is the template
 // polyline in 0..1 screen space (Z unused); SpellLearnTrigger and Target compare the player's drawn
@@ -30,11 +41,10 @@ namespace KW
 			initialized = true;
 		}
 		TypedScriptArray<vec3> points = gesture->DynamicArray<vec3>(offset);
-#ifdef __ANDROID__
 		// Touch build: a bigger drawing canvas, so a finger can trace the symbol. The template (what is shown and what
 		// the drawing is judged against) grows around the centre of the 0..1 canvas; the wand follows the finger.
 		static std::set<UObject*> scaled;
-		if (scaled.insert(gesture).second)
+		if (TouchGestures() && scaled.insert(gesture).second)
 		{
 			constexpr float GestureTouchScale = 1.3f;
 			for (size_t i = 0; i < points.size(); i++)
@@ -45,7 +55,6 @@ namespace KW
 				points[i] = p;
 			}
 		}
-#endif
 		return points;
 	}
 
@@ -138,8 +147,7 @@ namespace KW
 			return std::clamp(result, 0.0f, 1.0f);
 		}
 
-#ifdef __ANDROID__
-		// Android (a finger or a gamepad stick wobbles where a mouse does not): the score only asks that the symbol was covered:
+		// Touch (a finger or a gamepad stick wobbles where a mouse does not): the score only asks that the symbol was covered:
 		// the share of template samples with a drawn point within twice the accuracy. Strokes beside the symbol cost nothing;
 		// a stroke of fewer than 10 points still scores 0.
 		float ScoreGestureGentle(const std::vector<Point2>& drawn, const std::vector<Point2>& samples, float accuracy)
@@ -154,7 +162,6 @@ namespace KW
 			}
 			return (float)covered / (float)samples.size();
 		}
-#endif
 	}
 
 	// Returns a match quality in 0..1 for the drawn points (screen 0..1 units; Z = -1 marks a point to skip).
@@ -174,11 +181,7 @@ namespace KW
 			if (p.z != -1.0f)
 				drawn.push_back({ p.x, p.y });
 		}
-#ifdef __ANDROID__
-		ReturnValue = ScoreGestureGentle(drawn, SampleTemplate(Self), fAccuracy);
-#else
-		ReturnValue = ScoreGesture(drawn, SampleTemplate(Self), fAccuracy);
-#endif
+		ReturnValue = TouchGestures() ? ScoreGestureGentle(drawn, SampleTemplate(Self), fAccuracy) : ScoreGesture(drawn, SampleTemplate(Self), fAccuracy);
 	}
 
 	// Distance (capped at 1) from the point to the nearest template sample. fAccuracy is read but unused.
