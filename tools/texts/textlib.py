@@ -1,0 +1,154 @@
+"""Shared helpers of the game-text translation tools (see docs/translation.md).
+
+The publisher's texts are read from the player's own install at run time, never copied into the repository: our files
+(`android/lang/<game>/<code>/<Name>.txt`, UTF-8) hold only our own translated values under the games' own ids
+(`section/key`).
+"""
+import codecs
+import os
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent.parent
+LANG_DIR = ROOT / "android" / "lang"
+WORK_DIR = Path(__file__).resolve().parent / "work"  # gitignored: English source chunks live here
+
+# The launcher language -> the code of our files, and the encoding the games read them in on Android (HP1 and HP2 are 8 bit there).
+LANGS = {
+    "ru": ("rsl", "cp1251"),
+    "uk": ("ukr", "cp1251"),
+    "be": ("bel", "cp1251"),
+    "de": ("ger", "cp1252"),
+    "es": ("est", "cp1252"),
+    "pt-BR": ("ptb", "cp1252"),
+    "pt-PT": ("ptp", "cp1252"),
+    "lv": ("lav", "cp1257"),
+    "ka": ("geo", None),  # a custom byte table (phase 3)
+}
+CODE_ENCODING = {code: enc for code, enc in LANGS.values()}
+
+# Where the English source is, per game (override with --src), and the translatable files (name, extension of the source).
+GAMES = {
+    "hp1": {
+        "src": os.environ.get("HP1_TEXT_SRC", "C:/Games/HP/system"),
+        "ref": [os.environ.get("HP1_TEXT_REF", "C:/Games/Harry Potter TM/System")],  # publisher Russian, for the copy guard
+        "files": [("hpmenu", "int"), ("pickup", "int"), ("pickup2", "int"), ("hpcredits", "int"), ("hpdialog", "int")],
+    },
+    "hp2": {
+        "src": os.environ.get("HP2_TEXT_SRC", str(ROOT.parent / "eagames" / "hp2" / "system")),
+        "ref": [os.environ.get("HP2_TEXT_REF", "C:/Games/HP2 RTX - Copy/harry2")],
+        "files": [("HpMenu", "usa"), ("hpcredits", "usa"), ("BumpDialog", "usa"), ("HpDialog", "usa")],
+    },
+    "hp3": {
+        "src": os.environ.get("HP3_TEXT_SRC", "C:/Games/hp3-eng/System"),
+        "ref": [os.environ.get("HP3_TEXT_REF", "C:/Games/hp3/System")],
+        "files": [("HpMenu", "int"), ("SaveTips", "int"), ("BumpDialog", "int"), ("HpDialog", "int")],
+    },
+}
+
+# Keys that are not text (picture numbers, counts) and values without a letter are never translated.
+NON_TEXT_KEY = re.compile(r"^(picture\d*|count)$", re.IGNORECASE)
+LETTER = re.compile(r"[^\W\d_]", re.UNICODE)
+# What must survive a translation unchanged: printf placeholders, markup, and the literal \n of the files.
+TOKEN = re.compile(r"%\d*[sdifc]|\\n|<[^<>]+>|\[[A-Za-z_]+\]")
+
+
+def decode_bytes(data):
+    """UTF-16 (BOM), UTF-8 (BOM or valid), else Windows-1252."""
+    if data.startswith(codecs.BOM_UTF16_LE) or data.startswith(codecs.BOM_UTF16_BE):
+        return data.decode("utf-16")
+    if data.startswith(codecs.BOM_UTF8):
+        return data[3:].decode("utf-8")
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return data.decode("cp1252", errors="replace")
+
+
+def read_text(path, encoding=None):
+    data = Path(path).read_bytes()
+    return data.decode(encoding) if encoding else decode_bytes(data)
+
+
+def find_ignoring_case(folder, name):
+    folder = Path(folder)
+    low = name.lower()
+    if folder.is_dir():
+        for f in folder.iterdir():
+            if f.name.lower() == low:
+                return f
+    return None
+
+
+def parse_ini(text):
+    """[(section, key, value)] in file order; keys are kept as written (ids compare case-insensitively through `ident`)."""
+    out = []
+    section = ""
+    for raw in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        line = raw.strip("\ufeff")
+        if not line.strip() or line.lstrip().startswith(";"):
+            continue
+        m = re.match(r"^\[(.*)\]\s*$", line)
+        if m:
+            section = m.group(1)
+            continue
+        if "=" in line:
+            key, value = line.split("=", 1)
+            out.append((section, key.strip(), value.rstrip()))
+    return out
+
+
+def ident(section, key):
+    return (section.lower() + "/" + key.lower())
+
+
+def load_entries(path, encoding=None):
+    """{ident: (section, key, value)} (the first of a duplicated id wins, as in the engine) and the list of duplicates."""
+    entries = {}
+    dups = []
+    for section, key, value in parse_ini(read_text(path, encoding)):
+        i = ident(section, key)
+        if i in entries:
+            dups.append(i)
+        else:
+            entries[i] = (section, key, value)
+    return entries, dups
+
+
+def is_text(key, value):
+    return bool(LETTER.search(value)) and not NON_TEXT_KEY.match(key)
+
+
+def dump_ini(entries):
+    """entries: [(section, key, value)] -> ini text grouped by section in first-seen order."""
+    order = []
+    groups = {}
+    for section, key, value in entries:
+        if section not in groups:
+            groups[section] = []
+            order.append(section)
+        groups[section].append((key, value))
+    lines = []
+    for section in order:
+        lines.append("[" + section + "]")
+        for key, value in groups[section]:
+            lines.append(key + "=" + value)
+        lines.append("")
+    return "\n".join(lines)
+
+
+def source_file(game, name, ext):
+    g = GAMES[game]
+    return find_ignoring_case(g["src"], name + "." + ext)
+
+
+def our_file(game, code, name):
+    return LANG_DIR / game / code / (name + ".txt")
+
+
+def max_length(source):
+    """The longest translation the bitmap fonts and subtitle boxes are expected to take."""
+    n = len(source)
+    if n <= 12:
+        return n * 2 + 6
+    return int(n * 1.4) + 4

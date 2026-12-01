@@ -20,6 +20,7 @@
              process, so that the game's process can be killed and started fresh (the language switch) while this one goes on. -->
         <activity android:name="io.github.flipendo.spike.SetupActivity" android:exported="true" android:process=":setup"
             android:screenOrientation="sensorLandscape"
+            android:configChanges="keyboard|keyboardHidden|navigation"
             android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>

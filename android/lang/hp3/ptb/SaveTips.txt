@@ -1,0 +1,104 @@
+[hp3_adv1express]
+Line0=Use as teclas de SETA para se mover. Jogadores avançados podem usar as teclas A, W, S e D.
+
+[hp3_adv2exppatronum]
+Line0=Quando vários Dementadores atacarem ao mesmo tempo, esteja atento, pois alguns podem estar se aproximando sorrateiramente por trás do Harry. O melhor é continuar girando, e pronto para conjurar, até ter certeza de que derrotou todos os Dementadores do grupo.
+
+[hp3_adv3library]
+Line0=Se quiser pular uma cena, pressione a tecla ENTER enquanto o filme estiver passando. Não é possível pular os filmes de tutorial.
+
+[hp3_adv5shack]
+Line0=Quando encontrar diabinhos, mova-se para frente e para trás para desviar dos estalinhos mágicos que eles jogam. Jogadores avançados podem usar as teclas A e D para se mover de lado.
+
+[hp3_adv6paddock]
+Line0=Não deixe de explorar em busca de segredos e recompensas... e lembre-se de que apenas os níveis de desafio de feitiços podem ser jogados de novo.
+
+[hp3_beanbonus]
+Line0=Você pode usar os itens que coletar na Sala de Feijões Bônus para comprar coisas na loja do Fred e do Jorge.
+
+[hp3_buckyexecuted]
+Line0=Lembre-se de ir ao menu do jogo de vez em quando (tecla Esc) e ver a lista de conquistas. Você precisará completar todas as conquistas obrigatórias para terminar o jogo.
+
+[hp3_ch1carperetractum]
+Line0=Jogadores avançados podem usar as teclas A e D para se mover de um lado para o outro. Use as teclas W e S para andar para frente e para trás. Use o mouse para girar e mirar. Pressione o botão ESQUERDO do mouse para conjurar feitiços e o botão DIREITO para pular.
+
+[HP3_Ch1CarpeRetractumB]
+Line0=Colete o máximo de Feijõezinhos Bertie Bott, Pastéis de Abóbora e Bolos de Caldeirão que puder. Você vai precisar deles para comprar itens na loja do Fred e do Jorge e terminar o jogo.
+
+[hp3_ch2draconifors]
+Line0=Jogadores avançados podem controlar o coelho Lapifors com o mouse. Use o botão DIREITO do mouse para fazer o coelho pular e mova o mouse para a esquerda e para a direita para virar. Use as teclas de SETA para se movimentar.
+Line1=Muitos segredos e recompensas só podem ser alcançados com o coelho Lapifors ou o dragão Draconifors.
+
+[HP3_Ch2DraconiforsB]
+Line0=Colete o máximo de Feijõezinhos Bertie Bott, Pastéis de Abóbora e Bolos de Caldeirão que puder. Você vai precisar deles para comprar itens na loja do Fred e do Jorge e terminar o jogo.
+
+[hp3_ch3glacius]
+Line0=Salamandras amazônicas podem cuspir faíscas que criam incêndios. Se você não apagar um incêndio, ele criará uma nova salamandra.
+
+[HP3_Ch3GlaciusB]
+Line0=Colete o máximo de Feijõezinhos Bertie Bott, Pastéis de Abóbora e Bolos de Caldeirão que puder. Você vai precisar deles para comprar itens na loja do Fred e do Jorge e terminar o jogo.
+
+[hp3_comc]
+Line0=Jogadores avançados podem usar os controles do mouse para voar com o Bicuço e com o dragão Draconifors. Use o botão DIREITO do mouse para fazer a criatura bater as asas. Mova o mouse para a esquerda e para a direita para dirigir.
+
+[hp3_darktower]
+Line0=Você pode visitar o cercado para voar com os hipogrifos sempre que estiver explorando os terrenos de Hogwarts. Há cinco percursos para desbloquear. Vença todos eles para completar um conjunto de cartas de colecionador.
+
+[hp3_dementorbattle]
+Line0=Ao conjurar o expecto patronum, lembre-se de manter o feitiço (botão ESQUERDO do mouse) até que o anel de luz suba mais da metade da varinha.
+Line1=Talvez o mouse seja melhor que o teclado para enfrentar vários Dementadores ao mesmo tempo. Mova o mouse para a esquerda e para a direita para girar em qualquer direção. Use o botão ESQUERDO do mouse para mirar e conjurar.
+
+[hp3_dungeonhub]
+Line0=Muitos segredos só podem ser encontrados com conjurações em conjunto. Harry, Rony e Hermione precisam conjurar ao mesmo tempo para abrir este tipo de segredo.
+
+[HP3_FA1Ron]
+Line0=Aventuras e provas finais só podem ser jogadas de novo selecionando o 'Marcador' desejado no menu Carregar jogo. Os desafios de feitiços podem ser jogados de novo a qualquer momento em que você estiver explorando o castelo ou os terrenos.
+
+[hp3_fa2hermione]
+Line0=Experimente os controles e as estratégias de voo para tirar o máximo do dragão Draconifors. Voar nem sempre é a melhor estratégia.
+
+[hp3_fa3harry]
+Line0=Quando encontrar muitas criaturas ao mesmo tempo, você terá muito mais chance de sucesso se conseguir 'desviar' delas. Ande para frente e para trás para uma estratégia simples de desvio. Jogadores avançados podem se 'esquivar' de lado usando as teclas A e D.
+
+[hp3_final]
+Line0=Parabéns! Você completou seu terceiro ano em Hogwarts!
+
+[hp3_groundsdada]
+Line0=Há dezenas de segredos escondidos pelo castelo e pelos terrenos de Hogwarts. Tente conjurar feitiços em tudo que parecer interessante.
+
+[hp3_groundshub]
+Line0=Você pode trocar Feijõezinhos Bertie Bott por Pastéis de Abóbora e Bolos de Caldeirão na loja do Fred e do Jorge (quando eles tiverem estoque). Isso vai ajudar você a comprar cartas de colecionador mais caras e senhas de retrato selecionadas.
+Line1=Você terá que completar todas as tarefas da lista de conquistas para terminar o jogo. Clique no botão Esc para ir ao menu do jogo. Depois clique no ícone de visto no lado direito da tela para abrir a lista de conquistas.
+Line2=Muitos segredos só podem ser encontrados com conjurações em conjunto. Harry, Rony e Hermione precisam conjurar ao mesmo tempo para abrir este tipo de segredo.
+Line3=Colete o máximo de Feijõezinhos Bertie Bott, Pastéis de Abóbora e Bolos de Caldeirão que puder. Você vai precisar deles para comprar itens na loja do Fred e do Jorge e terminar o jogo.
+Line4=Você pode visitar o cercado para voar com os hipogrifos sempre que estiver explorando os terrenos de Hogwarts. Há cinco percursos para desbloquear. Vença todos eles para completar um conjunto de cartas de colecionador.
+
+[hp3_infirmary]
+Line0=Lembre-se de ir ao menu do jogo de vez em quando (tecla Esc) e ver a lista de conquistas. Você precisará completar todas as conquistas obrigatórias para terminar o jogo.
+
+[hp3_insidehub]
+Line0=Pressione a tecla TAB para abrir o Mapa do Maroto. As pegadas douradas mostram sua localização atual. Use o mapa para se orientar pelo castelo e pelos terrenos de Hogwarts.
+Line1=Você pode usar os atalhos dos retratos para chegar a qualquer andar do castelo instantaneamente. Eles ficam na sala lateral logo ao lado do Saguão de Entrada, no andar principal.
+Line2=Muitos dos alunos que circulam pelo castelo e pelos terrenos podem dar dicas do jogo, lembretes e pistas para encontrar recompensas escondidas. Basta se aproximar e esbarrar neles para ouvir o que têm a dizer.
+Line3=Se você conseguir coletar 75 cartas de colecionador, desbloqueará um bônus...
+
+[hp3_portraitpassword_b]
+Line0=Lembre-se de voltar à loja do Fred e do Jorge de vez em quando para ver se eles têm senhas de retrato à venda.
+
+[hp3_portraitpassword_c]
+Line0=Lembre-se de voltar à loja do Fred e do Jorge de vez em quando para ver se eles têm senhas de retrato à venda.
+
+[hp3_portraitpassword_d]
+Line0=Lembre-se de voltar à loja do Fred e do Jorge de vez em quando para ver se eles têm senhas de retrato à venda.
+
+[hp3_portraitpassword_e]
+Line0=Para completar sua coleção de cartas, explore o castelo e os terrenos de Hogwarts, bem como os três desafios de feitiços. Várias cartas podem ser compradas na loja do Fred e do Jorge e com os alunos da escola.
+
+[hp3_portraitPassword_F]
+Line0=Lembre-se de voltar à loja do Fred e do Jorge de vez em quando para ver se eles têm senhas de retrato à venda.
+
+[hp3_quidditch]
+Line0=Se quiser pular uma cena, pressione a tecla ENTER enquanto o filme estiver passando. Não é possível pular os filmes de tutorial.
+
+[hp3_whompingwillow]
+Line0=Quando vários Dementadores atacarem ao mesmo tempo, esteja atento, pois alguns podem estar se aproximando sorrateiramente por trás do Harry. O melhor é continuar girando, e pronto para conjurar, até ter certeza de que derrotou todos os Dementadores do grupo.

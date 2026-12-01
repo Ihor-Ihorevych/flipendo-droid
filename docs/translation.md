@@ -1,0 +1,54 @@
+# Translating the games' texts
+
+Every game's player-visible text (menus, help, pickups, subtitles, credits headings) can exist in each language of the launcher
+(`Tr.java`: en, ru, uk, be, ka, lv, de, es, pt-BR, pt-PT). The texts are **our own translations**: files that hold only our wording under
+the games' own line ids. The publisher's English (or Russian) text is read from the player's own install while translating and
+checking, and is never copied into the repository.
+
+## What is where
+
+| | |
+|---|---|
+| `android/lang/<game>/<code>/<Name>.txt` | our translation of one game text file (`hp1`, `hp2`, `hp3`), UTF-8, ini shape (`[section]`, `key=value`); the section/key is the game's id |
+| `tools/texts/` | the tools below, `TRANSLATOR.md` and `REVIEWER.md` (the briefs for translation and review jobs), `glossary/<code>.md` |
+| `tools/texts/work/` | **gitignored**: the English chunks (the publisher's text) and the translators' answers |
+
+Codes: `rsl` (our Russian, never `rus`, which is the editions' own), `ukr`, `bel`, `ger`, `est` (Spanish), `ptb` (pt-BR), `ptp` (pt-PT),
+`lav`, `geo`. HP1 and HP2 read single-byte text on Android: Windows-1252 for `ger est ptb ptp`, Windows-1251 for `rsl ukr bel`
+(their Cyrillic is drawn from Noto Sans, `src/hp1/HP1Cyrillic.cpp`), 1257 for `lav`; `geo` needs the glyph route of phase 3.
+`tools/texts/encode.py` writes the files in that encoding at build time (`android/build-apk.sh` packs them as
+`assets/text/<game>/<code>/`).
+
+## Workflow
+
+1. `tools/texts/extract.py <game>` cuts the player's English files (paths in `textlib.GAMES`, override with `--src` or
+   `HP1_TEXT_SRC` ...) into chunks of 150 texts in `work/<game>/`.
+2. Translate each chunk (a job following `TRANSLATOR.md` and the language's glossary) into `work/<game>/out-<code>/`; then a review
+   job (`REVIEWER.md`) corrects it in place. The glossary's **CANONICAL choices** section overrides everything: names and terms are
+   fixed there so a word reads the same in every game.
+3. `tools/texts/assemble.py <game> <code>` orders the answers like the game's own file and writes `android/lang/<game>/<code>/`.
+4. `tools/texts/check_texts.py <game> <code>` (with the install) must report 0 errors: missing or extra ids, empty values, changed
+   placeholders (`%s`, `\n`, tags), text longer than the field takes, characters the encoding cannot write, letters of the wrong
+   alphabet, typographic quotes (no glyphs in the games' fonts), and the **copy guard** (our text may not equal or nearly equal the
+   publisher's own translation in the install's other-language files). `--no-source` checks the structure only (no install needed).
+5. Run the game with the texts (desktop: install the encoded files as the game's `.int` files in a scratch copy and start with
+   `--cyrillic` for Cyrillic languages; Android: the launcher does it, see below) and look at the menu, an options page, a subtitle.
+
+## How the launcher puts a translation in (HP1)
+
+`SetupActivity.applyTextTranslation` copies `assets/text/hp1/<code>/<Name>.txt` over the game's `System/<Name>.int` (the originals are kept in
+`.text-backup`, the keys a translation lacks fall back to the English ones, `mergeIni`) and `Language=int` stays: a new `Language=` code
+would take the scripts' default font branch (smaller fonts), silence Harry's spoken incantations and look for another splash logo. The
+Cyrillic marker `.flipendo-text` (which makes `android_main.cpp` pass `--cyrillic`) is written only for Cyrillic translations. By
+default the game's texts follow the launcher's language (`SetupActivity.textOfLauncher`), the **Language** row of Settings > Game folders
+overrides it, and English removes the translation again. See also `docs/android.md` (Languages).
+
+## Rules
+
+- Own wording, from the meaning of the English. Never use the publisher's translations, existing fan or edition translations, or another
+  language's file for the same ids as a source.
+- Plain punctuation (straight quotes, `...`, `-`); no curly quotes or dashes (no glyphs in the bitmap fonts). Names in the Latin script
+  keep their letters without accents in Cyrillic files.
+- Spell incantations stay in Latin. Placeholders and markup stay exactly as in the English.
+- Keep the length near the English: subtitles sit in a timed box on a bitmap font, menu labels in buttons.
+- Voices are not translated (HP1/HP2: English; HP3: the edition's).

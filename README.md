@@ -102,9 +102,10 @@ Just connect it (Bluetooth or USB). While you play with it, the on-screen button
 | LB / LT | jump | | |
 | X / RB / RT (hold) | wand | | draw |
 | Y | save anywhere | | |
-| B / Start | menu | back | |
+| B / Start (tap) | menu | back | |
 | Stick click (HP2) | drink the Wiggenweld potion | | |
 | View | settings | settings | settings |
+| Start (hold, HP2 and HP3) | map | | |
 
 In the settings panel the d-pad moves between options, A changes them, left / right moves a slider, B closes it.
 

@@ -117,6 +117,7 @@ public class SetupActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        assetContext = getApplicationContext();
         // the in-game "Play the other game" button names the game here (this process keeps its own copy of the preferences)
         String requested = getIntent().getStringExtra("game");
         if ("hp1".equals(requested) || "hp2".equals(requested) || "hp3".equals(requested)) {
@@ -269,7 +270,7 @@ public class SetupActivity extends Activity {
         versionChip.setSingleLine(true);
         versionChip.setPadding(dp(10), dp(3), dp(10), dp(3));
         versionChip.setBackground(roundedFocus(0x22E8C15A, 12, 0x66E8C15A));
-        versionChip.setFocusable(true);
+        versionChip.setFocusable(false); // tappable, but not a stop for a gamepad: its A plays the sound and opens a link
         versionChip.setOnClickListener(new android.view.View.OnClickListener() {
             public void onClick(android.view.View v) {
                 versionTap();
@@ -310,7 +311,7 @@ public class SetupActivity extends Activity {
         // the language by its name, the globe saying what it is
         TextView language = chip(Tr.NAMES[Tr.index()], PARCHMENT, LauncherArt.Glyph.GLOBE, new android.view.View.OnClickListener() {
             public void onClick(android.view.View v) {
-                new android.app.AlertDialog.Builder(SetupActivity.this)
+                showDlg(new android.app.AlertDialog.Builder(SetupActivity.this)
                         .setTitle(tr("Language"))
                         .setItems(Tr.orderedNames(), new android.content.DialogInterface.OnClickListener() {
                             public void onClick(android.content.DialogInterface d, int which) {
@@ -318,7 +319,7 @@ public class SetupActivity extends Activity {
                                 Tr.init(SetupActivity.this);
                                 recreate();
                             }
-                        }).show();
+                        }).create());
             }
         });
         language.setContentDescription(tr("Language") + ": " + Tr.NAMES[Tr.index()]);
@@ -424,7 +425,7 @@ public class SetupActivity extends Activity {
         final android.content.SharedPreferences p = getSharedPreferences("setup", MODE_PRIVATE);
         boolean auto = p.getBoolean(PREF_UPDATE_AUTO, true);
         String[] items = { tr("Check now"), tr("Check automatically") + ": " + (auto ? tr("on") : tr("off")) };
-        new android.app.AlertDialog.Builder(this)
+        showDlg(new android.app.AlertDialog.Builder(this)
                 .setTitle(tr("Updates") + " (v" + LogReport.version(this) + ")")
                 .setItems(items, new android.content.DialogInterface.OnClickListener() {
                     public void onClick(android.content.DialogInterface d, int which) {
@@ -434,14 +435,14 @@ public class SetupActivity extends Activity {
                             p.edit().putBoolean(PREF_UPDATE_AUTO, !p.getBoolean(PREF_UPDATE_AUTO, true)).apply();
                         }
                     }
-                }).show();
+                }).create());
     }
 
     private void showUpdateDialog(final UpdateRules.Candidate c) {
         String size = c.size > 0 ? " (" + Math.max(1, (c.size + 524288) / 1048576) + " MB)" : "";
         String message = tr("Installed: ") + LogReport.version(this) + "\n" + tr("Available: ") + c.version() + size + "\n"
                 + tr("Your games and saves stay.") + "\n\n" + UpdateRules.excerpt(c.notes, 900);
-        new android.app.AlertDialog.Builder(this)
+        showDlg(new android.app.AlertDialog.Builder(this)
                 .setTitle(tr("Update") + " " + c.version())
                 .setMessage(message)
                 .setPositiveButton(tr("Update"), new android.content.DialogInterface.OnClickListener() {
@@ -457,7 +458,7 @@ public class SetupActivity extends Activity {
                     }
                 })
                 .setNegativeButton(tr("Later"), null)
-                .show();
+                .create());
     }
 
     /** Downloads the release's APK (a dialog shows how far it is) and hands it to the system installer. */
@@ -473,7 +474,7 @@ public class SetupActivity extends Activity {
         final TextView text = new TextView(this);
         text.setPadding(dp(24), dp(16), dp(24), dp(8));
         text.setText(tr("Downloading") + "...");
-        final android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this)
+        final android.app.AlertDialog dialog = showDlg(new android.app.AlertDialog.Builder(this)
                 .setTitle(tr("Update") + " " + c.version())
                 .setView(text)
                 .setCancelable(false)
@@ -481,7 +482,7 @@ public class SetupActivity extends Activity {
                     public void onClick(android.content.DialogInterface d, int which) {
                         updateCancelled = true;
                     }
-                }).show();
+                }).create());
         new Thread(new Runnable() {
             public void run() {
                 String problem = null;
@@ -533,14 +534,15 @@ public class SetupActivity extends Activity {
         if (eggPending) return;
         eggPending = true;
         final boolean hp2 = isHp2();
+        final String url = isHp3() ? FlipendoActivity.Overlay.EGG_HP3_URL : hp2 ? FlipendoActivity.Overlay.EGG_HP2_URL : FlipendoActivity.Overlay.EGG_HP1_URL;
         VersionSound.play(this);
-        android.widget.Toast.makeText(this, hp2 ? "КАКОГО ДЬЯВОЛА ТЫ ЗДЕСЬ ШУМИШЬ" : "Я должен был наложить здесь кирпичей, профессор Макгоннагал", android.widget.Toast.LENGTH_SHORT).show();
+        if (!isHp3()) android.widget.Toast.makeText(this, hp2 ? "КАКОГО ДЬЯВОЛА ТЫ ЗДЕСЬ ШУМИШЬ" : "Я должен был наложить здесь кирпичей, профессор Макгоннагал", android.widget.Toast.LENGTH_SHORT).show();
         ui.postDelayed(new Runnable() {
             public void run() {
                 eggPending = false;
                 splashUntil = Long.MAX_VALUE; // hold the splash while the link is open; onResume lets it go
                 try {
-                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(hp2 ? FlipendoActivity.Overlay.EGG_HP2_URL : FlipendoActivity.Overlay.EGG_HP1_URL)));
+                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
                 } catch (RuntimeException ignored) {
                 }
             }
@@ -798,6 +800,7 @@ public class SetupActivity extends Activity {
         remember.setTextColor(PARCHMENT);
         remember.setTextSize(14);
         remember.setButtonTintList(android.content.res.ColorStateList.valueOf(GOLD));
+        remember.setBackground(roundedFocus(0x00000000, 10, 0)); // the ring a gamepad's focus shows
         remember.setChecked(getSharedPreferences("setup", MODE_PRIVATE).getBoolean(PREF_KEEP, false));
         remember.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
             public void onCheckedChanged(android.widget.CompoundButton b, boolean on) {
@@ -813,6 +816,41 @@ public class SetupActivity extends Activity {
         remember.setPadding(dp(8), dp(4), dp(8), dp(4));
         engineOptions.addView(remember, rp);
 
+        // Controls (HP1 only, with the movement mod in the APK or imported): the original controls or AdamJD's updated movement. Each has
+        // its own saved games (applyMod swaps the Save folder when the set changes), because a save of one set does not load in the other.
+        {
+            LinearLayout moveRow = new LinearLayout(this);
+            moveRow.setOrientation(LinearLayout.VERTICAL);
+            TextView moveLabel = sectionLabel(tr("Controls"));
+            moveRow.addView(moveLabel, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+            TextView moveHint = new TextView(this);
+            moveHint.setTextColor(INK_MUTED);
+            moveHint.setTextSize(12);
+            moveHint.setLineSpacing(0f, 1.15f);
+            moveHint.setText(tr("Original: the game's own controls. Updated movement: AdamJD's mod (smoother movement and camera, casting while moving). Each keeps its own saved games: a save made with one does not load in the other. Takes effect on Play."));
+            LinearLayout.LayoutParams mhp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            mhp.topMargin = dp(6);
+            moveRow.addView(moveHint, mhp);
+            LauncherMotion.Switch moveSwitch = new LauncherMotion.Switch(this, dp(1), 12, LauncherArt.INK_ON_GOLD, 0xCCF1E6CC);
+            movementSwitch = moveSwitch;
+            moveSwitch.setPadding(dp(3), dp(3), dp(3), dp(3));
+            moveSwitch.setBackground(track());
+            originalPill = movementPill(tr("Original"), false);
+            updatedPill = movementPill(tr("Updated movement"), true);
+            moveSwitch.addView(originalPill, new LinearLayout.LayoutParams(dp(92), dp(38)));
+            LinearLayout.LayoutParams up = new LinearLayout.LayoutParams(dp(150), dp(38));
+            up.leftMargin = dp(3);
+            moveSwitch.addView(updatedPill, up);
+            LinearLayout.LayoutParams swp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            swp.topMargin = dp(10);
+            moveRow.addView(moveSwitch, swp);
+            LinearLayout.LayoutParams mrp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            mrp.topMargin = dp(14);
+            engineOptions.addView(moveRow, mrp);
+            movementOptions = new android.view.View[] { moveRow };
+            showMovement();
+        }
+
         // HD textures (HP1 only): the self pack carries the packs; any other APK offers to download them when the box is ticked
         // (once, HdPack / downloadHd), with "Choose a zip instead" under the hint for a pack the player already has
         {
@@ -821,6 +859,7 @@ public class SetupActivity extends Activity {
             hd.setTextColor(PARCHMENT);
             hd.setTextSize(14);
             hd.setButtonTintList(android.content.res.ColorStateList.valueOf(GOLD));
+            hd.setBackground(roundedFocus(0x00000000, 10, 0));
             hd.setChecked(hdTexturesWanted(this));
             hd.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
                 public void onCheckedChanged(android.widget.CompoundButton b, boolean on) {
@@ -1049,7 +1088,7 @@ public class SetupActivity extends Activity {
                 hdOff(box, null, true); // declined: the box goes back off, in the preferences too
             }
         };
-        new android.app.AlertDialog.Builder(this)
+        showDlg(new android.app.AlertDialog.Builder(this)
                 .setTitle(tr("HD textures"))
                 .setMessage(tr("Download the HD textures from GitHub?") + "\n\n" + (bytes > 0 ? ((bytes + 524288) / 1048576) + " MB\n" : "")
                         + tr("Wi-Fi is recommended. They are downloaded once and take about 1.3 GB on the phone; they are put into the game the next time you press Play."))
@@ -1064,7 +1103,7 @@ public class SetupActivity extends Activity {
                         hdOff(box, null, true);
                     }
                 })
-                .show();
+                .create());
     }
 
     /** The download itself: a dialog with the megabytes so far and a Cancel button, the work on a worker thread (fetchHdZips). */
@@ -1073,7 +1112,7 @@ public class SetupActivity extends Activity {
         final TextView text = new TextView(this);
         text.setPadding(dp(24), dp(16), dp(24), dp(8));
         text.setText(tr("Downloading") + "...");
-        final android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this)
+        final android.app.AlertDialog dialog = showDlg(new android.app.AlertDialog.Builder(this)
                 .setTitle(tr("HD textures"))
                 .setView(text)
                 .setCancelable(false)
@@ -1081,7 +1120,7 @@ public class SetupActivity extends Activity {
                     public void onClick(android.content.DialogInterface d, int which) {
                         hdCancelled = true;
                     }
-                }).show();
+                }).create());
         new Thread(new Runnable() {
             public void run() {
                 String problem = null;
@@ -1231,6 +1270,9 @@ public class SetupActivity extends Activity {
 
     private android.view.View hp1Pill, hp2Pill, hp3Pill; // the covers
     private LinearLayout engineOptions; // the renderer and the HD textures
+    private android.view.View[] movementOptions; // the Controls switch and its hint (HP1 only, and only where there is a movement mod to switch to)
+    private LauncherMotion.Switch movementSwitch;
+    private TextView originalPill, updatedPill;
     private android.view.View[] hdOptions; // the HD textures box, its hint and the "Choose a zip instead" link (HP1 only)
     private LinearLayout slotsBox, slotsRow;
     private TextView deleteSave; // under the slots: deletes the selected saved game
@@ -1265,6 +1307,13 @@ public class SetupActivity extends Activity {
         if (hdOptions != null) {
             for (android.view.View v : hdOptions) {
                 v.setVisibility("hp1".equals(game) ? android.view.View.VISIBLE : android.view.View.GONE);
+            }
+        }
+        // the Controls switch is HP1's, and only there is a mod to switch to
+        if (movementOptions != null) {
+            boolean show = "hp1".equals(game) && !readMods(this).isEmpty();
+            for (android.view.View v : movementOptions) {
+                v.setVisibility(show ? android.view.View.VISIBLE : android.view.View.GONE);
             }
         }
         showRenderer(); // each game keeps its own renderer choice
@@ -1470,6 +1519,7 @@ public class SetupActivity extends Activity {
         ps1DiscText = new TextView(this);
         ps1DiscText.setTextSize(14);
         ps1DiscText.setTextIsSelectable(true);
+        ps1DiscText.setFocusable(false); // selecting is for touch; a pad's focus must not stop on text
         ps1DiscText.setLineSpacing(0, 1.1f);
         panel.addView(ps1DiscText, lp(6));
 
@@ -1763,6 +1813,7 @@ public class SetupActivity extends Activity {
         ps2DiscText = new TextView(this);
         ps2DiscText.setTextSize(14);
         ps2DiscText.setTextIsSelectable(true);
+        ps2DiscText.setFocusable(false); // selecting is for touch; a pad's focus must not stop on text
         ps2DiscText.setLineSpacing(0, 1.1f);
         panel.addView(ps2DiscText, lp(6));
 
@@ -2018,9 +2069,7 @@ public class SetupActivity extends Activity {
 
     /** The folder the saves are in: Save (the ini's SavePath ../Save) or save (a Windows copy), whichever exists. */
     private static File saveFolder(File game) {
-        File upper = new File(game, "Save");
-        File lower = new File(game, "save");
-        return upper.isDirectory() ? upper : (lower.isDirectory() ? lower : upper);
+        return SaveSets.saveFolder(game);
     }
 
     private static final class SlotInfo {
@@ -2161,7 +2210,7 @@ public class SetupActivity extends Activity {
         } catch (NumberFormatException e) {
             return;
         }
-        new android.app.AlertDialog.Builder(this)
+        showDlg(new android.app.AlertDialog.Builder(this)
                 .setTitle(tr("Delete the saved game?"))
                 .setMessage(tr("Slot ") + (slot + 1) + tr(" of Harry Potter 2 will be deleted for good."))
                 .setPositiveButton(tr("Delete"), new android.content.DialogInterface.OnClickListener() {
@@ -2172,7 +2221,7 @@ public class SetupActivity extends Activity {
                     }
                 })
                 .setNegativeButton(tr("Cancel"), null)
-                .show();
+                .create()).getButton(android.app.AlertDialog.BUTTON_NEGATIVE).requestFocus(); // a gamepad's A must not delete
     }
 
     private void deleteSlot(int slot) {
@@ -2347,6 +2396,40 @@ public class SetupActivity extends Activity {
                 android.util.Log.e("flipendo", "could not put the renderer back: " + e);
             }
         }
+    }
+
+    static final String PREF_MOVEMENT = "movementMod"; // "off": the original controls; anything else: the updated movement (the default)
+
+    /** Whether the updated movement (the first mod this APK carries or has imported) is wanted rather than the original controls. */
+    static boolean movementWanted(android.content.Context context) {
+        return !"off".equals(context.getSharedPreferences("setup", MODE_PRIVATE).getString(PREF_MOVEMENT, "on"));
+    }
+
+    /** A half of the Controls switch. */
+    private TextView movementPill(String text, final boolean updated) {
+        TextView b = new TextView(this);
+        b.setText(text);
+        b.setTextSize(15);
+        b.setGravity(Gravity.CENTER);
+        b.setBackground(roundedFocus(0x00000000, 12, 0)); // the gold is the switch's (movementSwitch)
+        b.setFocusable(true);
+        b.setOnClickListener(new android.view.View.OnClickListener() {
+            public void onClick(android.view.View v) {
+                getSharedPreferences("setup", MODE_PRIVATE).edit().putString(PREF_MOVEMENT, updated ? "on" : "off").apply();
+                showMovement();
+            }
+        });
+        return b;
+    }
+
+    private void showMovement() {
+        if (movementSwitch == null) {
+            return;
+        }
+        boolean updated = movementWanted(this);
+        movementSwitch.choose(updated ? 1 : 0);
+        stylePill(updatedPill, updated);
+        stylePill(originalPill, !updated);
     }
 
     private void showRenderer() {
@@ -2535,7 +2618,7 @@ public class SetupActivity extends Activity {
                 if (found != null && hp1) {
                     try {
                         if (text) {
-                            applyTextTranslation(found);
+                            applyTextTranslation(found, chosenLanguage(SetupActivity.this));
                         } else {
                             removeTextTranslation(found);
                         }
@@ -2554,13 +2637,21 @@ public class SetupActivity extends Activity {
                     String modWanted = readSmallFile(modWish);
                     if (modWanted == null || modWanted.isEmpty()) {
                         List<String[]> available = readMods(SetupActivity.this);
-                        modWanted = !available.isEmpty() ? available.get(0)[0] : readSmallFile(new File(found, MOD_MARKER));
+                        modWanted = !available.isEmpty() ? (movementWanted(SetupActivity.this) ? available.get(0)[0] : "none")
+                                : readSmallFile(new File(found, MOD_MARKER));
                     }
+                    String modProblem = null;
                     try {
-                        applyMod(found, modWanted, new byte[1 << 20]);
+                        String saveProblem = applyMod(found, modWanted, new byte[1 << 20]);
+                        if (saveProblem != null) {
+                            modProblem = tr("The controls are switched, but the saved games could not be moved: ") + saveProblem;
+                        }
                     } catch (IOException e) {
                         android.util.Log.e("flipendo", "switching the mod failed: " + e);
-                        say(tr("Switching the mod failed: ") + e.getMessage(), 0, 1);
+                        modProblem = tr("The controls could not be switched: ") + e.getMessage();
+                    }
+                    if (modProblem != null) {
+                        say(modProblem, 0, 1);
                         try {
                             Thread.sleep(6000);
                         } catch (InterruptedException ignored) {
@@ -2634,7 +2725,7 @@ public class SetupActivity extends Activity {
             status.setText("");
             status.setVisibility(android.view.View.GONE);
             play.setVisibility(android.view.View.VISIBLE);
-            play.requestFocus(); // a gamepad's A presses it
+            if (getCurrentFocus() == null) play.requestFocus(); // a gamepad's A presses it (but never pull the pad away from what it is on)
             return;
         }
         long left = splashUntil - android.os.SystemClock.uptimeMillis();
@@ -2774,6 +2865,12 @@ public class SetupActivity extends Activity {
         if (system != null) {
             setHp2IniLanguage(system, russian);
         }
+        // our own translation of the game's texts (tools/texts, assets/text/hp2): over the game's English files, the originals kept
+        if (code.startsWith(TEXT_PREFIX) && system != null) {
+            applyTextTranslation(game, code, "hp2", findIgnoringCase(system, "HpDialog.usa").isFile() ? "usa" : "int");
+            return;
+        }
+        removeTextTranslation(game);
         if (edition || pack == null || !pack.isDirectory() || system == null) {
             return;
         }
@@ -2832,6 +2929,11 @@ public class SetupActivity extends Activity {
                 }
             }
         }
+        if (assetContext != null) {
+            for (String code : textCodes(assetContext, "hp2")) {
+                out.add(new String[] { TEXT_PREFIX + code, textLabel(code) });
+            }
+        }
         File[] editions = new File(game, HP2_EDITIONS).listFiles();
         if (editions != null) {
             java.util.Arrays.sort(editions);
@@ -2852,6 +2954,12 @@ public class SetupActivity extends Activity {
         for (String[] l : languages) {
             if (l[0].equals(chosen)) {
                 return chosen;
+            }
+        }
+        if (assetContext != null) {
+            String own = textOfLauncher(assetContext, "hp2"); // no choice yet: the texts follow the launcher's language
+            if (own != null) {
+                return own;
             }
         }
         String hp1 = readSmallFile(new File(FlipendoActivity.GAME_DIR, CHOSEN_LANG));
@@ -3074,7 +3182,10 @@ public class SetupActivity extends Activity {
         body.setTextSize(15);
         body.setLineSpacing(0, 1.15f);
         body.setTextIsSelectable(true);
+        body.setFocusable(false);
         scroll.addView(body);
+        scroll.setFocusable(true); // a pad scrolls a long message with the d-pad
+        scroll.setBackground(roundedFocus(0x00000000, 12, 0));
         card.addView(scroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
         // footer: the channel on the left, the actions on the right
@@ -3179,6 +3290,7 @@ public class SetupActivity extends Activity {
         TextView where = new TextView(this);
         where.setTextSize(14);
         where.setTextIsSelectable(true);
+        where.setFocusable(false); // selecting is for touch; a pad's focus must not stop on text
         where.setLineSpacing(0, 1.1f);
         if (found != null) {
             where.setTextColor(0xFF9BE39B);
@@ -3268,6 +3380,10 @@ public class SetupActivity extends Activity {
             return tr("Edition ") + edition;
         }
         if (text) {
+            String own = readSmallFile(new File(gameDir, TEXT_LANG_MARKER));
+            if (own != null && own.startsWith(TEXT_PREFIX)) {
+                return textLabel(own.substring(TEXT_PREFIX.length()));
+            }
             String marker = readSmallFile(new File(gameDir, TEXT_MARKER));
             if (marker != null && !marker.isEmpty()) {
                 return tr("Russian translation");
@@ -3357,7 +3473,7 @@ public class SetupActivity extends Activity {
         for (int i = 0; i < items.length; i++) {
             items[i] = (languages.get(i)[0].equals(current) ? "✓ " : "") + languages.get(i)[1];
         }
-        new android.app.AlertDialog.Builder(this)
+        showDlg(new android.app.AlertDialog.Builder(this)
                 .setTitle(tr("Language") + " · " + tr("Texts and voices"))
                 .setItems(items, new android.content.DialogInterface.OnClickListener() {
                     public void onClick(android.content.DialogInterface d, int which) {
@@ -3372,7 +3488,7 @@ public class SetupActivity extends Activity {
                     }
                 })
                 .setNegativeButton(tr("Cancel"), null)
-                .show();
+                .create());
     }
 
     private void showPackChooser(final String game, final String kind, final File gameDir) {
@@ -3390,7 +3506,7 @@ public class SetupActivity extends Activity {
         if (!packs.isEmpty()) {
             items.add(tr("Remove an added pack…"));
         }
-        new android.app.AlertDialog.Builder(this)
+        showDlg(new android.app.AlertDialog.Builder(this)
                 .setTitle(packKindName(kind) + " · " + pick(game, "Harry Potter 1", "Harry Potter 2", "Harry Potter 3"))
                 .setItems(items.toArray(new String[0]), new android.content.DialogInterface.OnClickListener() {
                     public void onClick(android.content.DialogInterface d, int which) {
@@ -3408,7 +3524,7 @@ public class SetupActivity extends Activity {
                     }
                 })
                 .setNegativeButton(tr("Cancel"), null)
-                .show();
+                .create());
     }
 
     private void showPackRemover(final String game, final String kind, final File gameDir, final List<GamePacks.Pack> packs) {
@@ -3416,7 +3532,7 @@ public class SetupActivity extends Activity {
         for (int i = 0; i < names.length; i++) {
             names[i] = packs.get(i).label;
         }
-        new android.app.AlertDialog.Builder(this)
+        showDlg(new android.app.AlertDialog.Builder(this)
                 .setTitle(tr("Remove an added pack…"))
                 .setItems(names, new android.content.DialogInterface.OnClickListener() {
                     public void onClick(android.content.DialogInterface d, int which) {
@@ -3432,7 +3548,7 @@ public class SetupActivity extends Activity {
                     }
                 })
                 .setNegativeButton(tr("Cancel"), null)
-                .show();
+                .create());
     }
 
     private void choosePack(String game, String kind, File gameDir, String id) {
@@ -3690,6 +3806,33 @@ public class SetupActivity extends Activity {
         refreshSlots();
     }
 
+    /** Shows a dialog that a gamepad's B closes too (a dialog takes only the Back key by itself); one that cannot be cancelled presses its Cancel. */
+    private android.app.AlertDialog showDlg(final android.app.AlertDialog d) {
+        d.setOnKeyListener(new android.content.DialogInterface.OnKeyListener() {
+            public boolean onKey(android.content.DialogInterface di, int keyCode, android.view.KeyEvent event) {
+                if (keyCode != android.view.KeyEvent.KEYCODE_BUTTON_B) return false;
+                if (event.getAction() == android.view.KeyEvent.ACTION_UP) {
+                    android.widget.Button no = d.getButton(android.app.AlertDialog.BUTTON_NEGATIVE);
+                    if (no != null && no.isEnabled()) no.performClick();
+                    else d.cancel();
+                }
+                return true;
+            }
+        });
+        d.show();
+        return d;
+    }
+
+    /** A gamepad's B is Back: it leaves a card; on the start screen it does nothing (it must not close the launcher). */
+    @Override
+    public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        if (event.getKeyCode() == android.view.KeyEvent.KEYCODE_BUTTON_B) {
+            if (event.getAction() == android.view.KeyEvent.ACTION_UP && (inFolderSettings || inProblemCard)) onBackPressed();
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
     @Override
     public void onBackPressed() {
         if (inFolderSettings) {
@@ -3883,6 +4026,7 @@ public class SetupActivity extends Activity {
 
     /** The game crashed or stopped: say so, and offer to send the logs right away (the share sheet opens by itself, once). */
     private void showProblem(String text) {
+        inProblemCard = true;
         showCard(tr("Something went wrong"),
                 text + tr("\n\nPlease send the logs: they help fix it. Pick an app to send them with (Telegram, mail, ...), ")
                         + tr("or share them in t.me/flipendodroid. A copy is also saved in Download."),
@@ -3941,6 +4085,7 @@ public class SetupActivity extends Activity {
     static final String LANG_DIR = "langs";
     static final String LANG_MARKER = ".selfpack-lang"; // the language whose files are in the game folder
     static final String MOD_DIR = "mods";
+    static final String SAVE_SET_MARKER = ".flipendo-save-set"; // the set the Save folder belongs to (applyMod swaps it when the set changes)
     static final String MOD_MARKER = ".selfpack-mod";       // the mod whose packages are in the System folder ("none": the originals)
     static final String MOD_WANT = ".selfpack-mod-want";    // written by the in-game switch: the mod to have next
     static final String MOD_BACKUP = ".mod-backup";         // the original packages a mod replaced, per mod
@@ -3958,7 +4103,7 @@ public class SetupActivity extends Activity {
 
     /** Whether the text translation is put in for this language: the text one itself, or an edition marked with it. */
     static boolean languageHasText(android.content.Context context, String code) {
-        if (TEXT_LANG.equals(code) || VOICE_LANG.equals(code)) {
+        if (isTextLang(code) || VOICE_LANG.equals(code)) {
             return true;
         }
         for (String[] l : readPackLanguages(context)) {
@@ -3972,6 +4117,80 @@ public class SetupActivity extends Activity {
     // The Russian text translation, in every APK (assets/rutext: the game's .int files in Windows-1251)
     static final String TEXT_LANG = "rutext";
     static final String TEXT_DIR = "rutext";
+    // The texts of the game translated into the launcher's languages (tools/texts, android/lang/hp1/<code>): in every APK as
+    // assets/text/hp1/<code>/<Name>.txt, single-byte text in the code's encoding; a language id is "text-<code>"
+    static final String TEXT_PREFIX = "text-";
+    private static android.content.Context assetContext; // for the static readers of HP2's languages (readHp2Languages)
+    static final String TEXT_ASSETS = "text/hp1";
+    static final String TEXT_LANG_MARKER = ".flipendo-text-lang"; // in the game folder: the id of the translation in its System folder
+    private static final String[][] TEXT_NAMES = {
+        { "rsl", "Слобожанський (текст)" }, { "ukr", "Українська (текст)" }, { "bel", "Беларуская (текст)" }, { "ger", "Deutsch (Text)" },
+        { "est", "Español (texto)" }, { "ptb", "Português (Brasil) (texto)" }, { "ptp", "Português (Portugal) (texto)" },
+        { "lav", "Latviešu (teksts)" }, { "geo", "ქართული (ტექსტი)" },
+    };
+    // the launcher's language (Tr.CODES) -> the code of the translation of the games' texts
+    private static final String[][] TEXT_OF_LAUNCHER = {
+        { "ru", "rsl" }, { "uk", "ukr" }, { "be", "bel" }, { "de", "ger" }, { "es", "est" }, { "pt-BR", "ptb" }, { "pt-PT", "ptp" },
+        { "lv", "lav" }, { "ka", "geo" },
+    };
+
+    /** Whether a language id is one of the text translations (the old Russian one, or one made for the launcher's languages). */
+    static boolean isTextLang(String code) {
+        return TEXT_LANG.equals(code) || (code != null && code.startsWith(TEXT_PREFIX));
+    }
+
+    /** Whether the translation is Cyrillic text: the game then draws its bytes with the glyphs of Noto Sans (HP1Cyrillic.cpp). */
+    static boolean isCyrillicText(String code) {
+        return TEXT_LANG.equals(code) || "text-rsl".equals(code) || "text-ukr".equals(code) || "text-bel".equals(code);
+    }
+
+    /** The codes of the translations this APK carries for HP1 (assets/text/hp1/<code>/). */
+    static List<String> textCodes(android.content.Context context) {
+        return textCodes(context, "hp1");
+    }
+
+    /** The codes of the translations this APK carries for a game ("hp1", "hp2": assets/text/<game>/<code>/). */
+    static List<String> textCodes(android.content.Context context, String game) {
+        List<String> out = new ArrayList<>();
+        try {
+            String root = "text/" + game;
+            String[] dirs = context.getAssets().list(root);
+            if (dirs != null) {
+                for (String d : dirs) {
+                    String[] files = context.getAssets().list(root + "/" + d);
+                    if (files != null && files.length > 0) {
+                        out.add(d);
+                    }
+                }
+            }
+        } catch (IOException ignored) {
+        }
+        return out;
+    }
+
+    static String textLabel(String code) {
+        for (String[] n : TEXT_NAMES) {
+            if (n[0].equals(code)) {
+                return n[1];
+            }
+        }
+        return code;
+    }
+
+    /** The id of the translation in the launcher's own language, when this APK has one; else null (the game stays as it is). */
+    static String textOfLauncher(android.content.Context context) {
+        return textOfLauncher(context, "hp1");
+    }
+
+    static String textOfLauncher(android.content.Context context, String game) {
+        String own = Tr.CODES[Tr.index()];
+        for (String[] m : TEXT_OF_LAUNCHER) {
+            if (m[0].equals(own) && textCodes(context, game).contains(m[1])) {
+                return TEXT_PREFIX + m[1];
+            }
+        }
+        return null;
+    }
     static final String TEXT_MARKER = ".flipendo-text";     // in the game folder: the translation is in its System folder
     static final String TEXT_BACKUP = ".text-backup";       // in the game folder: the .int files the translation replaced
     static final String CHOSEN_LANG = ".flipendo-language"; // in FlipendoHP: the language the player chose
@@ -3993,6 +4212,9 @@ public class SetupActivity extends Activity {
         }
         if (hasTextTranslation(context)) {
             out.add(new String[] { TEXT_LANG, "Русский (текст)" }); // Русский (текст)
+        }
+        for (String code : textCodes(context)) {
+            out.add(new String[] { TEXT_PREFIX + code, textLabel(code) });
         }
         if (hasImportedVoice(context)) {
             out.add(new String[] { VOICE_LANG, "Русский (своя озвучка)", TEXT_LANG }); // its voices and the Russian text
@@ -4187,6 +4409,9 @@ public class SetupActivity extends Activity {
     static String chosenLanguage(android.content.Context context) {
         String chosen = readSmallFile(new File(FlipendoActivity.GAME_DIR, CHOSEN_LANG));
         if (chosen == null || chosen.isEmpty()) {
+            chosen = textOfLauncher(context); // no choice yet: the game's texts follow the launcher's language, where there is a translation
+        }
+        if (chosen == null || chosen.isEmpty()) {
             chosen = readSmallFile(new File(FlipendoActivity.GAME_DIR, LANG_MARKER));
         }
         List<String[]> languages = readLanguages(context);
@@ -4268,16 +4493,25 @@ public class SetupActivity extends Activity {
     }
 
     /** Puts the text translation into the game folder's System folder, keeping the originals it replaces. */
-    private void applyTextTranslation(File gameDir) throws IOException {
+    private void applyTextTranslation(File gameDir, String code) throws IOException {
+        applyTextTranslation(gameDir, code, "hp1", "int");
+    }
+
+    /** The same for a game: its translation files (assets/text/<game>/<code>/<Name>.txt) become <Name>.<ext>, the extension of the game's English texts. */
+    private void applyTextTranslation(File gameDir, String code, String game, String ext) throws IOException {
         File system = systemDir(gameDir);
         File backups = new File(gameDir, TEXT_BACKUP);
         List<String> files = new ArrayList<>();
-        collect(TEXT_DIR, files);
+        boolean legacy = !code.startsWith(TEXT_PREFIX); // the Russian translation (assets/rutext: .int files)
+        collect(legacy ? TEXT_DIR : "text/" + game + "/" + code.substring(TEXT_PREFIX.length()), files);
         byte[] buffer = new byte[1 << 16];
         int done = 0;
         for (String path : files) {
             String name = path.substring(path.lastIndexOf('/') + 1);
-            say(tr("Installing the Russian translation ") + (done + 1) + " / " + files.size() + "\n" + name, done, files.size());
+            if (!legacy) {
+                name = name.replaceAll("[.][^.]*$", "") + "." + ext; // Name.txt -> the game's Name.int (or .usa)
+            }
+            say((legacy ? tr("Installing the Russian translation ") : tr("Installing the translation ")) + (done + 1) + " / " + files.size() + "\n" + name, done, files.size());
             File target = findIgnoringCase(system, name);
             File backup = new File(backups, target.getName());
             if (target.exists() && !backup.exists()) {
@@ -4303,7 +4537,12 @@ public class SetupActivity extends Activity {
             temp.renameTo(target);
             done++;
         }
-        writeSmallFile(new File(gameDir, TEXT_MARKER), TEXT_LANG);
+        writeSmallFile(new File(gameDir, TEXT_LANG_MARKER), legacy ? TEXT_LANG : code);
+        if (isCyrillicText(legacy ? TEXT_LANG : code)) {
+            writeSmallFile(new File(gameDir, TEXT_MARKER), TEXT_LANG); // the engine draws Cyrillic glyphs (--cyrillic)
+        } else {
+            new File(gameDir, TEXT_MARKER).delete(); // Latin-1 letters: bytes 0xC0 and up must not be drawn as Cyrillic
+        }
     }
 
     /** Takes the text translation out of a game folder: its originals back, the marker gone. */
@@ -4324,6 +4563,7 @@ public class SetupActivity extends Activity {
         if (marker.exists()) {
             marker.delete();
         }
+        new File(gameDir, TEXT_LANG_MARKER).delete();
     }
 
     /** The mods the player can switch on as {id, label}: the ones this APK carries, then the ones imported from a file. */
@@ -4909,7 +5149,31 @@ public class SetupActivity extends Activity {
      * Puts a mod's packages into the System folder, or takes the mod out: the originals it replaced are kept in .mod-backup
      * and copied back. MOD_MARKER records what is installed. Called with the game data in place and the mod to have.
      */
-    private void applyMod(File gameDir, String wanted, byte[] buffer) throws IOException {
+    private String applyMod(File gameDir, String wanted, byte[] buffer) throws IOException {
+        String before = normalizeMod(readSmallFile(new File(gameDir, MOD_MARKER)));
+        installMod(gameDir, wanted, buffer); // an exception here: the mod itself could not be switched
+        String now = normalizeMod(readSmallFile(new File(gameDir, MOD_MARKER)));
+        // The saved games follow the set that is in the System folder, as a step of their own: when it fails the mod is in place all
+        // the same (the message says which of the two went wrong), and the next start tries the saved games again.
+        File saveMarker = new File(gameDir, SAVE_SET_MARKER);
+        String saves = readSmallFile(saveMarker);
+        saves = saves == null || saves.trim().isEmpty() ? before : normalizeMod(saves);
+        if (saves.equals(now)) {
+            return null;
+        }
+        try {
+            android.util.Log.i("flipendo", "saved games: " + saves + " -> " + now);
+            SaveSets.swap(gameDir, saves, now, new File(FlipendoActivity.GAME_DIR, ".selfpack-autoload"));
+            writeSmallFile(saveMarker, now);
+            return null;
+        } catch (IOException e) {
+            android.util.Log.e("flipendo", "the saved games could not be swapped: " + e);
+            return e.getMessage() != null ? e.getMessage() : e.toString();
+        }
+    }
+
+    /** Puts the packages of the wanted mod into the System folder (the originals kept in MOD_BACKUP) and records it in MOD_MARKER. */
+    private void installMod(File gameDir, String wanted, byte[] buffer) throws IOException {
         List<String[]> mods = readMods(this);
         File marker = new File(gameDir, MOD_MARKER);
         String current = normalizeMod(readSmallFile(marker));
@@ -5042,7 +5306,7 @@ public class SetupActivity extends Activity {
             String installed = readSmallFile(new File(gameDir, LANG_MARKER));
             // the edition to have: the chosen one; the text translation goes over the base edition
             String wanted = chosenLanguage(this);
-            if ((TEXT_LANG.equals(wanted) || VOICE_LANG.equals(wanted)) && !languages.isEmpty()) {
+            if ((isTextLang(wanted) || VOICE_LANG.equals(wanted)) && !languages.isEmpty()) {
                 wanted = languages.get(0)[0];
             }
             String label = wanted;
@@ -5090,6 +5354,7 @@ public class SetupActivity extends Activity {
                     }
                 }
                 new File(gameDir, TEXT_MARKER).delete();
+                new File(gameDir, TEXT_LANG_MARKER).delete();
                 // the mod's packages were just replaced by the originals: begin() puts the mod in again
                 new File(gameDir, MOD_MARKER).delete();
                 deleteTree(new File(gameDir, MOD_BACKUP));

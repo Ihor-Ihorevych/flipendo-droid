@@ -888,11 +888,28 @@ public class FlipendoActivity extends SDLActivity {
             super.onAttachedToWindow();
             requestApplyInsets(); // the safe area (onApplyWindowInsets)
             post(poll);
+            android.hardware.input.InputManager im = (android.hardware.input.InputManager) getContext().getSystemService(android.content.Context.INPUT_SERVICE);
+            if (im != null) {
+                // the pad in use was unplugged: let go of what it held (padLost)
+                padListener = new android.hardware.input.InputManager.InputDeviceListener() {
+                    @Override public void onInputDeviceAdded(int id) { }
+                    @Override public void onInputDeviceChanged(int id) { }
+                    @Override public void onInputDeviceRemoved(int id) {
+                        if (id == padDevice) padLost();
+                    }
+                };
+                im.registerInputDeviceListener(padListener, null);
+            }
         }
 
         @Override
         protected void onDetachedFromWindow() {
             removeCallbacks(poll);
+            if (padListener != null) {
+                android.hardware.input.InputManager im = (android.hardware.input.InputManager) getContext().getSystemService(android.content.Context.INPUT_SERVICE);
+                if (im != null) im.unregisterInputDeviceListener(padListener);
+                padListener = null;
+            }
             super.onDetachedFromWindow();
         }
 
@@ -1119,13 +1136,54 @@ public class FlipendoActivity extends SDLActivity {
             return Math.signum(v) * (a - PAD_DEADZONE) / (1f - PAD_DEADZONE);
         }
 
+        /** A stick's position with the dead zone cut out around the centre (round, not per axis) and the rest stretched to 0..1. */
+        static float[] radial(float x, float y) {
+            float m = (float) Math.hypot(x, y);
+            if (m < PAD_DEADZONE) return new float[] { 0f, 0f };
+            float k = (Math.min(m, 1f) - PAD_DEADZONE) / (1f - PAD_DEADZONE) / m;
+            return new float[] { x * k, y * k };
+        }
+
+        int padDevice = -1; // the pad that was used last
+
+        /** The pad in use was unplugged: nothing stays held (a stick direction, the wand, jump), and the touch controls come back. */
+        void padLost() {
+            padLx = padLy = padRx = padRy = padHatX = padHatY = 0f;
+            padCastKey = padCastBumper = padCastTrigger = false;
+            padJumpBumper = padJumpTrigger = false;
+            padA = false;
+            padDevice = -1;
+            updatePadCast();
+            updatePadJump();
+            updatePadWalk();
+            updatePadNav();
+            padSkipHold(false);
+            if (padActive) {
+                padActive = false;
+                setLessonTimeScale(1f);
+            }
+            invalidate();
+        }
+
+        private android.hardware.input.InputManager.InputDeviceListener padListener;
+
         /** Sticks, triggers and the d-pad hat. */
         boolean padMotion(MotionEvent e) {
             padUsed();
-            padLx = deadzone(e.getAxisValue(MotionEvent.AXIS_X));
-            padLy = deadzone(e.getAxisValue(MotionEvent.AXIS_Y));
-            padRx = deadzone(e.getAxisValue(MotionEvent.AXIS_Z));
-            padRy = deadzone(e.getAxisValue(MotionEvent.AXIS_RZ));
+            padDevice = e.getDeviceId();
+            // radial dead zones (a stick resting a little off-centre on one axis only moves the other); the right stick is Z/RZ on
+            // an Xbox or PlayStation pad, RX/RY on some others (Switch and generic pads)
+            float[] l = radial(e.getAxisValue(MotionEvent.AXIS_X), e.getAxisValue(MotionEvent.AXIS_Y));
+            float rawRx = e.getAxisValue(MotionEvent.AXIS_Z), rawRy = e.getAxisValue(MotionEvent.AXIS_RZ);
+            if (rawRx == 0f && rawRy == 0f) {
+                rawRx = e.getAxisValue(MotionEvent.AXIS_RX);
+                rawRy = e.getAxisValue(MotionEvent.AXIS_RY);
+            }
+            float[] r = radial(rawRx, rawRy);
+            padLx = l[0];
+            padLy = l[1];
+            padRx = r[0];
+            padRy = r[1];
             padHatX = e.getAxisValue(MotionEvent.AXIS_HAT_X);
             padHatY = e.getAxisValue(MotionEvent.AXIS_HAT_Y);
             float rt = Math.max(e.getAxisValue(MotionEvent.AXIS_RTRIGGER), e.getAxisValue(MotionEvent.AXIS_GAS));
@@ -1148,6 +1206,15 @@ public class FlipendoActivity extends SDLActivity {
             if (e.getAction() != KeyEvent.ACTION_DOWN && e.getAction() != KeyEvent.ACTION_UP) return false;
             if (down && e.getRepeatCount() > 0) return true;
             padUsed();
+            padDevice = e.getDeviceId();
+            if (layoutEdit) {
+                // the control layout editor is steered by touch: B, Start or A closes it, so a pad-only player is never stuck in it
+                if (!down && (code == KeyEvent.KEYCODE_BUTTON_B || code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_BUTTON_START
+                        || code == KeyEvent.KEYCODE_BUTTON_A)) {
+                    finishLayoutEdit();
+                }
+                return true;
+            }
             if (helpOpen && settingsOpen) {
                 if (down) helpOpen = false;
                 invalidate();
@@ -1169,13 +1236,34 @@ public class FlipendoActivity extends SDLActivity {
                 case KeyEvent.KEYCODE_BUTTON_Y:
                     if (cutsceneShown) {
                         if (!noSkip) padSkipHold(down); // a cutscene is skipped by holding Y, so a touch on a stick or button skips nothing
+                    } else if (menuShown && !isHp2Game() && !isHp3Game()) {
+                        key(KeyEvent.KEYCODE_SPACE, down); // a storybook page: Space skips it (the pad has no Space)
                     } else if (down && !menuShown && !lessonShown && !noQuickSave && !isHp3Game()) {
                         nativeRequestSave();
                     }
                     return true;
+                case KeyEvent.KEYCODE_BUTTON_START:
+                    if (settingsOpen || promptOpen) return padBack(down);
+                    if (!isHp2Game() && !isHp3Game()) { // HP1 has no map: Start is just Esc
+                        key(KeyEvent.KEYCODE_ESCAPE, down);
+                        return true;
+                    }
+                    // HP2 and HP3: a tap is Esc (sent when Start comes up), holding it for 0.7 s opens the map (Tab)
+                    if (down) {
+                        padStartFired = false;
+                        removeCallbacks(padStartFire);
+                        postDelayed(padStartFire, PAD_SKIP_HOLD_MS);
+                    } else {
+                        removeCallbacks(padStartFire);
+                        if (!padStartFired) {
+                            key(KeyEvent.KEYCODE_ESCAPE, true);
+                            key(KeyEvent.KEYCODE_ESCAPE, false);
+                        }
+                        padStartFired = false;
+                    }
+                    return true;
                 case KeyEvent.KEYCODE_BUTTON_B:
                 case KeyEvent.KEYCODE_BACK:
-                case KeyEvent.KEYCODE_BUTTON_START:
                 case KeyEvent.KEYCODE_MENU:
                     if (settingsOpen || promptOpen) {
                         if (!down) {
@@ -1271,6 +1359,30 @@ public class FlipendoActivity extends SDLActivity {
         }
 
         static final int PAD_SKIP_HOLD_MS = 700;
+
+        boolean padStartFired; // Start was held long enough to open the map: its release sends no Esc
+        final Runnable padStartFire = new Runnable() {
+            @Override public void run() {
+                padStartFired = true;
+                if (!menuShown && !cutsceneShown && !lessonShown && !settingsOpen && !promptOpen && !layoutEdit) {
+                    key(KeyEvent.KEYCODE_TAB, true); // the map
+                    postDelayed(new Runnable() { public void run() { key(KeyEvent.KEYCODE_TAB, false); } }, 80);
+                }
+            }
+        };
+
+        /** B, Start or Back with the settings panel or the Devil's Snare prompt up: closes it on release (the prompt: keeps the mod). */
+        boolean padBack(boolean down) {
+            if (!down) {
+                if (promptOpen) {
+                    promptOpen = false;
+                    promptDeclinedLevel = levelShown;
+                }
+                settingsOpen = false;
+                invalidate();
+            }
+            return true;
+        }
         boolean padSkipHeld;
 
         final Runnable padSkipFire = new Runnable() {
@@ -1527,7 +1639,7 @@ public class FlipendoActivity extends SDLActivity {
         // The port's settings panel: the entry the pad is on
         static final int SET_RENDER = 0, SET_UI = 1, SET_FOV = 2, SET_FPS = 3, SET_SEG = 4, SET_JUMP = 5, SET_MOD = 7,
                 SET_DEBUG = 8, SET_TELEGRAM = 9, SET_DONE = 10, SET_RENDERER = 11, SET_FPS_LIMIT = 12, SET_LAYOUT = 13, SET_HELP = 14, SET_INVERT = 15, SET_FIRST = 17,
-                SET_TAB = 18 /* 18..20: the pages */, SET_NOSKIP = 21, SET_NOSAVE = 22, SET_FIX = 23, SET_PERF = 24, SET_WANDSENS = 25, SET_CAMERASENS = 26, SET_PICTURE = 27, SET_GFX = 28;
+                SET_TAB = 18 /* 18..20: the pages */, SET_NOSKIP = 21, SET_NOSAVE = 22, SET_FIX = 23, SET_PERF = 24, SET_WANDSENS = 25, SET_CAMERASENS = 26, SET_PICTURE = 27, SET_GFX = 28, SET_LOGS = 29;
         int settingsFocus = -1;
         final java.util.List<android.graphics.RectF> setRects = new java.util.ArrayList<>();
         final java.util.List<Integer> setIds = new java.util.ArrayList<>();
@@ -1568,6 +1680,7 @@ public class FlipendoActivity extends SDLActivity {
             addEntry(gfxBtn, SET_GFX);
             addEntry(fixBtn, SET_FIX);
             addEntry(perfBtn, SET_PERF);
+            addEntry(logsBtn, SET_LOGS);
         }
 
         /** The header's entries (tabs, links, Done) stay where they are; the rest scrolls. */
@@ -1635,6 +1748,7 @@ public class FlipendoActivity extends SDLActivity {
                 case SET_FIX: settingsOpen = false; activity.openGraphicsFix(); break;
                 case SET_GFX: settingsOpen = false; activity.openHp3Graphics(); break;
                 case SET_PERF: activity.applyPerfLog(!perfLog, true); break;
+                case SET_LOGS: sendLogs(); break;
                 case SET_NOSKIP: noSkip = !noSkip; activity.saveScales(); break;
                 case SET_NOSAVE: noQuickSave = !noQuickSave; activity.saveScales(); break;
                 case SET_WANDSENS: cycleWandSens(); break;
@@ -2010,11 +2124,12 @@ public class FlipendoActivity extends SDLActivity {
 
         /** Places the rows of the open page from y0 down; the bottom of the lower column. */
         final android.graphics.RectF gfxBtn = new android.graphics.RectF(); // HP3: Settings > Game > Graphics
+        final android.graphics.RectF logsBtn = new android.graphics.RectF(); // Settings > Game > Send logs (a zip, every game)
 
         float layoutPageRows(float y0) {
             float h = lh;
             for (android.graphics.RectF r : new android.graphics.RectF[] { fpBtn, fpsBtn, segStick, segDpad, autoJumpBtn, invertBtn, layoutBtn,
-                    modBtn, rendererBtn, debugBtn, gfxBtn, fixBtn, perfBtn, noSkipBtn, noSaveBtn, wandSensBtn, cameraSensBtn, pictureBtn }) r.setEmpty();
+                    modBtn, rendererBtn, debugBtn, gfxBtn, logsBtn, fixBtn, perfBtn, noSkipBtn, noSaveBtn, wandSensBtn, cameraSensBtn, pictureBtn }) r.setEmpty();
             float rowH = 0.115f * h, rowGap = 0.02f * h;
             float knobR = 0.026f * lu;
             sliderX0 = colL0 + knobR;
@@ -2083,6 +2198,8 @@ public class FlipendoActivity extends SDLActivity {
                 yr += rowH + rowGap;
                 perfBtn.set(colR0, yr, colR1, yr + rowH);
                 yr += rowH + rowGap;
+                logsBtn.set(colL0, yl, colL1, yl + rowH);
+                yl += rowH + rowGap;
             }
             return Math.max(yl, yr);
         }
@@ -2136,7 +2253,14 @@ public class FlipendoActivity extends SDLActivity {
                 activity.openGraphicsFix();
             } else if (perfBtn.contains(x, y)) {
                 activity.applyPerfLog(!perfLog, true);
+            } else if (logsBtn.contains(x, y)) {
+                sendLogs();
             }
+        }
+
+        /** Settings > Game > Send logs: builds flipendo-report.zip (LogReport) for the game being played and opens the share sheet. */
+        void sendLogs() {
+            LogReport.share((FlipendoActivity) getContext(), isHp3Game() ? "hp3" : isHp2Game() ? "hp2" : "hp1");
         }
 
         void setSettingsTab(int tab) {
@@ -2334,6 +2458,7 @@ public class FlipendoActivity extends SDLActivity {
                 if (!gfxBtn.isEmpty()) drawValueRow(c, gfxBtn, tr("Graphics"), tr("Shadows, anti-aliasing, effects"), tr("Open"), false);
                 drawValueRow(c, fixBtn, tr("Graphics fix"), tr("For OpenGL glitches"), tr("Open"), false);
                 drawSwitchRow(c, perfBtn, tr("Performance log"), tr("Frame timings in the log, to send"), perfLog, false);
+                drawValueRow(c, logsBtn, tr("Send logs"), tr("A zip with the logs and the phone's details"), tr("Send"), false);
             }
             if (padActive && settingsFocus >= 0) {
                 buildSettingsEntries();
@@ -2581,6 +2706,12 @@ public class FlipendoActivity extends SDLActivity {
         static final int[] EGG_HP1 = { 1, 1, 0, 0, 3, 2, 3, 2 };
         static final String EGG_HP2_URL = "https://www.youtube.com/watch?v=VlTIbCgpIKE";
         static final String EGG_HP1_URL = "https://www.youtube.com/watch?v=Ud9I7yAmZ4o";
+        static final String EGG_HP3_URL = "https://www.youtube.com/watch?v=shvNMp6VVmE";
+
+        /** The easter egg link of the game being played. */
+        String eggUrl() {
+            return isHp3Game() ? EGG_HP3_URL : isHp2Game() ? EGG_HP2_URL : EGG_HP1_URL;
+        }
         final int[] eggBuffer = new int[8];
         int eggCount;
         long eggLast, eggOpened;
@@ -2594,7 +2725,7 @@ public class FlipendoActivity extends SDLActivity {
             if (eggPending) return;
             eggPending = true;
             VersionSound.play(getContext());
-            android.widget.Toast.makeText(getContext(), isHp2Game() ? "КАКОГО ДЬЯВОЛА ТЫ ЗДЕСЬ ШУМИШЬ" : "Я должен был наложить здесь кирпичей, профессор Макгоннагал", android.widget.Toast.LENGTH_SHORT).show();
+            if (!isHp3Game()) android.widget.Toast.makeText(getContext(), isHp2Game() ? "КАКОГО ДЬЯВОЛА ТЫ ЗДЕСЬ ШУМИШЬ" : "Я должен был наложить здесь кирпичей, профессор Макгоннагал", android.widget.Toast.LENGTH_SHORT).show();
             postDelayed(new Runnable() {
                 public void run() {
                     eggPending = false;
@@ -2606,7 +2737,7 @@ public class FlipendoActivity extends SDLActivity {
         void openEgg() {
             eggOpened = android.os.SystemClock.uptimeMillis();
             try {
-                getContext().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(isHp2Game() ? EGG_HP2_URL : EGG_HP1_URL)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                getContext().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(eggUrl())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             } catch (RuntimeException ignored) {
             }
         }
@@ -2632,7 +2763,7 @@ public class FlipendoActivity extends SDLActivity {
             eggOpened = now;
             eggCount = 0;
             try {
-                getContext().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(isHp2Game() ? EGG_HP2_URL : EGG_HP1_URL)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                getContext().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(eggUrl())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             } catch (RuntimeException ignored) {
             }
         }
@@ -2788,7 +2919,7 @@ public class FlipendoActivity extends SDLActivity {
                             // Holding MENU for a moment sends the logs (also when the game is stuck or black).
                             menuHeld = new Runnable() { public void run() {
                                 menuHeld = null;
-                                LogReport.share((FlipendoActivity) getContext());
+                                sendLogs();
                             } };
                             postDelayed(menuHeld, 1500);
                         }
@@ -3164,6 +3295,15 @@ public class FlipendoActivity extends SDLActivity {
             invalidate();
         }
 
+        /** Done in the control layout editor (the button, or a pad's B): keeps the layout and goes back to the game. */
+        void finishLayoutEdit() {
+            layoutEdit = false;
+            layoutDragPointer = -1;
+            saveLayout();
+            onSizeChanged(getWidth(), getHeight(), getWidth(), getHeight());
+            invalidate();
+        }
+
         void layoutTouch(MotionEvent e) {
             int action = e.getActionMasked(), idx = e.getActionIndex(), id = e.getPointerId(idx);
             float x = e.getX(idx), y = e.getY(idx);
@@ -3171,10 +3311,7 @@ public class FlipendoActivity extends SDLActivity {
                 case MotionEvent.ACTION_DOWN:
                 case MotionEvent.ACTION_POINTER_DOWN:
                     if (leDone.contains(x, y)) {
-                        layoutEdit = false;
-                        layoutDragPointer = -1;
-                        saveLayout();
-                        onSizeChanged(getWidth(), getHeight(), getWidth(), getHeight());
+                        finishLayoutEdit();
                     } else if (leReset.contains(x, y)) {
                         resetLayoutValues();
                         saveLayout();

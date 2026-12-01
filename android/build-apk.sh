@@ -303,10 +303,25 @@ mkdir -p "$A/assets/ps2pad" && cp android/assets/ps2pad/*.svg "$A/assets/ps2pad/
 # PS1: PCSX-Redux's OpenBIOS (MIT, android/ps1/README.md), the BIOS the emulator uses unless the player picks another
 mkdir -p "$A/assets/ps1" && cp android/ps1/openbios.bin "$A/assets/ps1/"
 mkdir -p "$A/assets/hp3lang"
-cp android/lang/hp3/* "$A/assets/hp3lang/"
+find android/lang/hp3 -maxdepth 1 -type f -exec cp {} "$A/assets/hp3lang/" \;
+# our own texts per language (tools/texts, android/lang/hp3/<code>/<Name>.txt): the game's localisation file <Name>.<code>
+for d in android/lang/hp3/*/; do
+	code="$(basename "$d")"
+	for f in "$d"*.txt; do
+		[ -f "$f" ] && cp "$f" "$A/assets/hp3lang/$(basename "$f" .txt).$code"
+	done
+done
 mkdir -p "$A/assets/rutext"
 for f in android/lang/ru-text/*.rus; do
 	iconv -f UTF-16 -t CP1251 "$f" > "$A/assets/rutext/$(basename "$f" .rus).int"
+done
+# The games' texts translated into the launcher's languages (tools/texts, android/lang/hp1/<code>/*.txt, UTF-8): in every APK as
+# assets/text/hp1/<code>/<Name>.txt in the encoding the game reads (Windows-1252, 1251 or 1257); the launcher puts one in as the game's
+# .int files (SetupActivity.applyTextTranslation)
+for g in hp1 hp2; do
+	if [ -d "android/lang/$g" ]; then
+		python3 tools/texts/encode.py "$g" "$A/assets/text/$g" 2>/dev/null || python tools/texts/encode.py "$g" "$A/assets/text/$g"
+	fi
 done
 RUST_JAVA=()
 [ "$HP3_MODE" = rust ] && RUST_JAVA=(android/java/com/ut2004/android/*.java)

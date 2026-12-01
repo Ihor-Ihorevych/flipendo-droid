@@ -136,6 +136,45 @@ final class LauncherMotion {
             addView(sky, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         }
 
+        // The safe area in pixels: a system bar (the navigation bar sits on the right in landscape, three-button navigation) or a camera
+        // cutout. Phones on Android 15+ draw an app under the bars, so the sky bleeds under them while every screen keeps clear.
+        private int insL, insT, insR, insB;
+
+        @Override
+        public android.view.WindowInsets onApplyWindowInsets(android.view.WindowInsets in) {
+            int l = in.getSystemWindowInsetLeft(), t = in.getSystemWindowInsetTop(), r = in.getSystemWindowInsetRight(), b = in.getSystemWindowInsetBottom();
+            android.view.DisplayCutout cutout = in.getDisplayCutout();
+            if (cutout != null) {
+                l = Math.max(l, cutout.getSafeInsetLeft());
+                t = Math.max(t, cutout.getSafeInsetTop());
+                r = Math.max(r, cutout.getSafeInsetRight());
+                b = Math.max(b, cutout.getSafeInsetBottom());
+            }
+            if (l != insL || t != insT || r != insR || b != insB) {
+                insL = l;
+                insT = t;
+                insR = r;
+                insB = b;
+                for (int i = 0; i < getChildCount(); i++) keepClear(getChildAt(i));
+            }
+            return super.onApplyWindowInsets(in);
+        }
+
+        @Override
+        protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            requestApplyInsets();
+        }
+
+        /** The screens (not the sky) stay out from under the bars: the insets as margins. */
+        private void keepClear(View screen) {
+            if (screen == sky) return;
+            LayoutParams lp = (LayoutParams) screen.getLayoutParams();
+            if (lp.leftMargin == insL && lp.topMargin == insT && lp.rightMargin == insR && lp.bottomMargin == insB) return;
+            lp.setMargins(insL, insT, insR, insB);
+            screen.setLayoutParams(lp);
+        }
+
         /**
          * Puts `screen` up (it fills the stage). Animated, a card comes up from a little below and small, the start screen settles
          * from a little large (as if the card had stood in front of it). Not animated, the old screen goes at once (the same page
@@ -160,7 +199,9 @@ final class LauncherMotion {
                     screen.setScaleY(s);
                     screen.setTranslationY(card ? 20f * px : 0f);
                 }
-                addView(screen, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+                LayoutParams lp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT);
+                lp.setMargins(insL, insT, insR, insB);
+                addView(screen, lp);
             }
             screen.setOnTouchListener(KEEP);
             if (screen instanceof ViewGroup) ((ViewGroup) screen).setDescendantFocusability(FOCUS_BEFORE_DESCENDANTS);
@@ -171,10 +212,14 @@ final class LauncherMotion {
                 screen.animate().cancel();
                 rest(screen);
             }
+            if (card || lastFocus.containsKey(screen)) giveFocus(screen);
             if (old == null) return;
             if (old instanceof ViewGroup) ((ViewGroup) old).setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);
             View focus = old.findFocus();
-            if (focus != null) focus.clearFocus();
+            if (focus != null) {
+                lastFocus.put(old, new java.lang.ref.WeakReference<View>(focus)); // back on this screen, the pad is where it was
+                focus.clearFocus();
+            }
             if (motion) {
                 old.animate().alpha(0f).scaleX(0.96f).scaleY(0.96f).translationY(0f).setStartDelay(0).setDuration(180).setInterpolator(LEAVE)
                         .withEndAction(new Runnable() {
@@ -190,6 +235,22 @@ final class LauncherMotion {
                 removeView(old);
                 rest(old);
             }
+        }
+
+        private final java.util.WeakHashMap<View, java.lang.ref.WeakReference<View>> lastFocus = new java.util.WeakHashMap<>();
+
+        /** A gamepad needs a focus on the screen that came up: where it was when the screen went (the control that opened the card),
+         *  else the first control a pad can reach. Only when a pad is in use (a touch has no focus). */
+        private void giveFocus(final View screen) {
+            post(new Runnable() {
+                public void run() {
+                    if (screen != current || screen.findFocus() != null || isInTouchMode()) return;
+                    java.lang.ref.WeakReference<View> r = lastFocus.get(screen);
+                    View f = r != null ? r.get() : null;
+                    if (f != null && f.isAttachedToWindow() && f.getVisibility() == VISIBLE && f.requestFocus()) return;
+                    screen.requestFocus(FOCUS_DOWN);
+                }
+            });
         }
 
         private static void rest(View v) {

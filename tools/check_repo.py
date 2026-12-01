@@ -127,8 +127,24 @@ def check_ida_tags(files):
                                 f"that it's NOT yet verified: {text}")
 
 
+def check_translations():
+    """Our translated game texts (android/lang/<game>/<code>/*.txt): the structure checks that need no install (docs/translation.md)."""
+    script = ROOT / "tools" / "texts" / "check_texts.py"
+    if not script.is_file() or not (ROOT / "android" / "lang").is_dir():
+        return
+    run = subprocess.run([sys.executable, str(script), "--no-source", "--all"], capture_output=True, text=True, encoding="utf-8",
+                         env={**__import__("os").environ, "PYTHONIOENCODING": "utf-8"})
+    if run.returncode != 0:
+        for line in run.stdout.splitlines():
+            if "ERROR" in line:
+                problems.append("texts: " + line.strip())
+        if not any(p.startswith("texts: ") for p in problems):
+            problems.append("texts: check_texts.py failed: " + run.stderr.strip()[:200])
+
+
 def main():
     check_patches()
+    check_translations()
     files = tracked_files()
     check_game_data(files)
     check_ida_tags(files)

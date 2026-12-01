@@ -41,14 +41,25 @@ final class LogReport {
         return new File(dir, REPORT_NAME);
     }
 
-    /** Builds the report (off the UI thread) and opens the share sheet. */
+    /** What the last build() put in the zip, in one line: shown to the player so an empty report is noticed before it is sent. */
+    static volatile String lastSummary = "";
+    /** Whether the last build() found the engine's own log of the game asked for (without it the report says little about the game). */
+    static volatile boolean lastHadEngineLog;
+
+    /** Builds the report (off the UI thread) and opens the share sheet; the game is the one picked in the launcher. */
     static void share(final Activity activity) {
+        share(activity, null);
+    }
+
+    /** The same for a game that is known ("hp1", "hp2", "hp3"; null: the one picked in the launcher). */
+    static void share(final Activity activity, final String game) {
         new Thread(new Runnable() {
             public void run() {
                 try {
-                    final File report = build(activity);
+                    final File report = build(activity, game);
                     activity.runOnUiThread(new Runnable() {
                         public void run() {
+                            android.widget.Toast.makeText(activity, lastSummary, android.widget.Toast.LENGTH_LONG).show();
                             Intent send = new Intent(Intent.ACTION_SEND);
                             send.setType("application/zip");
                             send.putExtra(Intent.EXTRA_STREAM, ReportProvider.uriFor(report.getName()));
@@ -69,24 +80,93 @@ final class LogReport {
         }).start();
     }
 
+    /** What goes in the zip, for report-contents.txt: a log that was looked for and is not there says so. */
+    private static final class Contents {
+        final StringBuilder text = new StringBuilder();
+        int missing;
+
+        void add(String name, long bytes) {
+            text.append("ok       ").append(name).append("  ").append(bytes).append(" bytes\n");
+        }
+
+        void file(String name, File f) {
+            if (f.isFile()) {
+                text.append("ok       ").append(name).append("  ").append(f.length()).append(" bytes, written ").append(new java.util.Date(f.lastModified())).append('\n');
+            } else {
+                text.append("MISSING  ").append(name).append("  (").append(f).append(")\n");
+                missing++;
+            }
+        }
+    }
+
     static File build(Context context) throws IOException {
+        return build(context, null);
+    }
+
+    /**
+     * The report for a game ("hp1", "hp2", "hp3"; null: the launcher's pick): the phone, why earlier runs ended, the app's logcat
+     * (HP3's console output goes there), the preferences, the game folders and the engine logs. report-contents.txt lists what was
+     * found and what was not; lastSummary and lastHadEngineLog say it in a line.
+     */
+    static File build(Context context, String which) throws IOException {
         File out = reportFile(context);
         File game = new File(FlipendoActivity.GAME_DIR);
+        if (which == null) {
+            which = context.getSharedPreferences("setup", Context.MODE_PRIVATE).getString(SetupActivity.PREF_GAME, "hp1");
+        }
+        boolean hp3 = "hp3".equals(which);
+        Contents contents = new Contents();
+        contents.text.append("game: ").append(which).append("\nbuilt: ").append(new java.util.Date()).append("\n\n");
+        boolean engineLog;
         try (ZipOutputStream zip = new ZipOutputStream(new FileOutputStream(out))) {
-            addText(zip, "device-info.txt", deviceInfo(context));
-            addText(zip, "exit-info.txt", exitInfo(context, zip));
-            addText(zip, "logcat.txt", logcat());
+            String info = deviceInfo(context);
+            addText(zip, "device-info.txt", info);
+            contents.add("device-info.txt", info.length());
+            String exits = exitInfo(context, zip);
+            addText(zip, "exit-info.txt", exits);
+            contents.add("exit-info.txt", exits.length());
+            String log = logcat();
+            addText(zip, "logcat.txt", log);
+            contents.add("logcat.txt", log.length());
+            String prefs = preferences(context);
+            addText(zip, "preferences.txt", prefs);
+            contents.add("preferences.txt", prefs.length());
             String picked = context.getSharedPreferences("setup", Context.MODE_PRIVATE).getString(SetupActivity.PREF_GAME_DIR, null);
-            addText(zip, "game-folder.txt", gameFolder(game)
-                    + (picked != null ? "\n\npicked folder: " + picked + "\n" + gameFolder(new File(picked)) : "\n\npicked folder: none\n"));
+            String folder = gameFolder(game)
+                    + (picked != null ? "\n\npicked folder: " + picked + "\n" + gameFolder(new File(picked)) : "\n\npicked folder: none\n");
+            addText(zip, "game-folder.txt", folder);
+            contents.add("game-folder.txt", folder.length());
+            // HP1 and HP2 (the C++ engine) write in FlipendoHP; a crash file only exists after a crash, the previous log after a second run
             for (String name : new String[] { "flipendo.log", "flipendo.prev.log", "crash.txt", "crash.prev.txt" }) {
                 File f = new File(game, name);
                 if (f.isFile()) {
                     addFile(zip, name, f);
                 }
+                if (!hp3 && name.equals("flipendo.log")) {
+                    contents.file(name, f);
+                } else if (f.isFile()) {
+                    contents.file(name, f);
+                }
             }
-            addHp3(zip, context);
+            if (hp3) {
+                engineLog = addHp3(zip, context, contents);
+            } else {
+                engineLog = new File(game, "flipendo.log").isFile();
+                addHp3(zip, context, null); // whatever HP3 left, for the developer
+            }
+            addText(zip, "report-contents.txt", contents.text.toString());
         }
+        // read it back: a zip that cannot be opened is worse than none
+        int entries;
+        try (java.util.zip.ZipFile check = new java.util.zip.ZipFile(out)) {
+            entries = check.size();
+        } catch (IOException e) {
+            throw new IOException("the report zip is broken: " + e);
+        }
+        lastHadEngineLog = engineLog;
+        lastSummary = "Report: " + entries + " files"
+                + (engineLog ? "" : ". There is no " + (hp3 ? "HP3" : "game") + " log yet: play a while, then send it again")
+                + (contents.missing > 0 && engineLog ? " (" + contents.missing + " not found: see report-contents.txt)" : "");
         // a copy where the user can find it without a share target
         try {
             File download = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), REPORT_NAME);
@@ -101,22 +181,45 @@ final class LogReport {
     /**
      * Harry Potter 3 (the Rust engine) keeps its logs in its own folder, not in FlipendoHP: logs/game.log (what the scripts
      * logged and, once a second, what the player controls) and logs/audio.log, each rewritten when a run starts. Its other
-     * output goes to logcat. The folder is the picked one, else /sdcard/FlipendoHP3.
+     * output goes to logcat. The folder is the picked one, else /sdcard/FlipendoHP3. True when game.log was found.
      */
-    private static void addHp3(ZipOutputStream zip, Context context) throws IOException {
+    private static boolean addHp3(ZipOutputStream zip, Context context, Contents contents) throws IOException {
         String picked = context.getSharedPreferences("setup", Context.MODE_PRIVATE).getString(SetupActivity.PREF_GAME_DIR_HP3, null);
         File dir = new File(picked != null && !picked.isEmpty() ? picked : SetupActivity.HP3_DIR);
         if (!dir.isDirectory()) {
-            return;
+            if (contents != null) {
+                contents.text.append("MISSING  HP3 folder  (").append(dir).append(")\n");
+                contents.missing++;
+            }
+            return false;
         }
         addText(zip, "hp3-folder.txt", gameFolder(dir)
                 + "\nlogs/: " + java.util.Arrays.toString(new File(dir, "logs").list()) + '\n');
-        for (String name : new String[] { "game.log", "audio.log" }) {
+        boolean found = false;
+        for (String name : new String[] { "game.log", "audio.log", "marks.log" }) {
             File f = new File(dir, "logs/" + name);
             if (f.isFile()) {
                 addFile(zip, "hp3-" + name, f);
+                if (name.equals("game.log")) found = true;
+            }
+            if (contents != null && (f.isFile() || !name.equals("marks.log"))) contents.file("hp3-" + name, f);
+        }
+        return found;
+    }
+
+    /** The two preference files that steer the game (the launcher's choices, the in-game settings): plain values, nothing private. */
+    private static String preferences(Context context) {
+        StringBuilder s = new StringBuilder();
+        for (String file : new String[] { "setup", "flipendo" }) {
+            s.append("== ").append(file).append(" ==\n");
+            java.util.Map<String, ?> all = context.getSharedPreferences(file, Context.MODE_MULTI_PROCESS).getAll();
+            java.util.TreeMap<String, Object> sorted = new java.util.TreeMap<String, Object>(all);
+            for (java.util.Map.Entry<String, Object> e : sorted.entrySet()) {
+                String v = String.valueOf(e.getValue());
+                s.append(e.getKey()).append(" = ").append(v.length() > 300 ? v.substring(0, 300) + "..." : v).append('\n');
             }
         }
+        return s.toString();
     }
 
     private static void addText(ZipOutputStream zip, String name, String text) throws IOException {
@@ -313,7 +416,7 @@ final class LogReport {
     private static String logcat() {
         StringBuilder s = new StringBuilder();
         try {
-            Process p = new ProcessBuilder("logcat", "-b", "all", "-d", "-v", "threadtime", "-t", "5000").redirectErrorStream(true).start();
+            Process p = new ProcessBuilder("logcat", "-b", "all", "-d", "-v", "threadtime", "-t", "20000").redirectErrorStream(true).start();
             try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), "UTF-8"))) {
                 String line;
                 while ((line = r.readLine()) != null) {

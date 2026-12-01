@@ -108,7 +108,11 @@ message names each GPU and what it lacks. The descriptor indexing extension itse
 - **Game data not found:** the app checks for `System/HP.exe` in `/sdcard/FlipendoHP`, and one or two folders below it (a
   copy made one folder too deep still works), before it starts the engine; if the game is missing it says where to copy
   it, with **Check again** and **Send logs**.
-- **Black or stuck game:** hold the on-screen MENU button for 1.5 s to send the logs.
+- **Send logs** (Settings > Game, in HP1, HP2 and HP3; also the way out when the game is black or stuck: hold the on-screen MENU button for 1.5 s). It builds
+  `flipendo-report.zip` (`LogReport.java`) and opens the share sheet: the phone's details, why earlier runs ended, the app's logcat (20000 lines; HP3's
+  console output is only there), the launcher's and the settings' preferences, the game folders, and the engine logs: `flipendo.log`, `flipendo.prev.log` and
+  the crash files from `/sdcard/FlipendoHP` (HP1, HP2), `logs/game.log`, `audio.log` from the HP3 folder. `report-contents.txt` in the zip lists every file found
+  or missing with its size and time, and a toast tells the player how many files went in, or that the game's own log is not there yet (play a while first).
 
 ## Going to the background and coming back
 
@@ -252,7 +256,7 @@ On some phones a black bar stayed at the side in landscape (the camera cutout's 
 
 ## Movement mod (AdamJD)
 
-Since 0.4.2B the mod is on by default and the Settings row that switched it is gone (the Devil's Snare prompt still turns it off once).
+Since 0.4.2B the mod is on by default and the Settings row that switched it is gone (the Devil's Snare prompt still turns it off once). The launcher has a **Controls** switch for HP1 (PC tab, under the renderer; shown only where the APK carries or has imported the mod): **Original** | **Updated movement** (`movementMod` in the `setup` preferences, on by default), applied on the next Play. **The two sets keep separate saved games**, because a save of one does not load in the other: `SaveSets.swap` (called by `applyMod` whenever the installed set changes) moves the `Save` folder of the set going out to `Save.original` / `Save.movement` and brings the other set's back (a set coming in for the first time gets an empty `Save` with only the files that are not saves, the slot thumbnails). Nothing is deleted: a folder in the way is renamed `*.old-<time>`. The Devil's Snare switch carries the one slot it is about to load over to the other set (the slot it replaces is kept as `*.before-switch`). Tests: `android/tests/SaveSetsTest.java`.
 
 A community mod that improves HP1's movement, camera and climbing and lets Harry cast while moving. It is a set of replacement script packages (`HPBase.u`, `HarryPotter.u`, `Hub2-5.u`, `Tut1.u`), i.e. modified game scripts: they are **never committed** (`.gitignore` has `/movement*.zip` and `*.u`), and an APK that carries them is for your own phone only, like the game data itself. The mod's author is AdamJD; get the zip from the mod's own page and build with:
 
@@ -662,7 +666,7 @@ Chamber of Secrets fixes, the Philosopher's Stone opening and loading screen, fo
 
 **New**
 - **Wand sensitivity** (Settings > Controls): 25 % to 300 % of how fast the wand stick turns the camera.
-- **Languages for the launcher and the in-game settings**: English, Українська, Беларуская and Слобожанський (Russian), chosen with a chip in the launcher's top bar;
+- **Languages for the launcher and the in-game settings**: English, Українська, Беларуская and Слобожанський (Russian), later also ქართული, Latviešu, Deutsch, Español and Português (Brasil / Portugal: `Tr.java` table T4, picked from a phone set to Portuguese by its country), chosen with a chip in the launcher's top bar;
   without a choice the phone's language is used. About 200 texts (`Tr.java`); the game's own texts and voices have their own switch, as before.
 - **Android TV**: the launcher is on the TV home screen with a banner, the touch screen is not required, every launcher button shows a white ring where the remote or
   gamepad is, and a TV without an "All files access" page gets the way to grant it with adb. Playing still needs a gamepad.

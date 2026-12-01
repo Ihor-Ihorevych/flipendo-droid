@@ -37,3 +37,6 @@ __pycache__/
 # browser build output
 /build-web*/
 /dist-web/
+
+# translation work chunks hold the publishers text (tools/texts): never committed
+/tools/texts/work/

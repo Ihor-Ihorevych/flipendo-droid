@@ -1,0 +1,38 @@
+#!/usr/bin/env python3
+"""Writes our UTF-8 translation files (android/lang/<game>/<code>/*.txt) in the encoding the game reads them in.
+
+  tools/texts/encode.py hp1 <outdir>      -> <outdir>/<code>/<Name>.txt, single-byte text with CRLF line ends
+
+HP1 and HP2 read single-byte text on Android (Windows-1252 for the Latin languages, Windows-1251 for the Cyrillic ones, 1257 for
+Latvian); android/build-apk.sh runs this and packs the result as assets/text/<game>/<code>/. A language whose encoding is not
+settled yet (Georgian, phase 3 of docs/translation.md) is skipped with a note.
+"""
+import sys
+from pathlib import Path
+
+import textlib as T
+
+
+def main():
+    if len(sys.argv) != 3 or sys.argv[1] not in T.GAMES:
+        print(__doc__)
+        sys.exit(2)
+    game, out = sys.argv[1], Path(sys.argv[2])
+    base = T.LANG_DIR / game
+    count = 0
+    for d in sorted(p for p in base.iterdir() if p.is_dir()) if base.is_dir() else []:
+        enc = T.CODE_ENCODING.get(d.name)
+        if enc is None:
+            print("skipped %s/%s: no encoding yet" % (game, d.name), file=sys.stderr)
+            continue
+        for f in sorted(d.glob("*.txt")):
+            text = f.read_bytes().decode("utf-8-sig").replace("\r\n", "\n").replace("\n", "\r\n")
+            dest = out / d.name / f.name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(text.encode(enc))
+            count += 1
+    print("encoded %d files for %s" % (count, game))
+
+
+if __name__ == "__main__":
+    main()
