@@ -528,9 +528,22 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char** 
 		std::string gameDir = argc > 1 && argv[1] && argv[1][0] ? FindGame(argv[1], 0) : std::string();
 		if (gameDir.empty())
 			gameDir = FindGameDir();
-		// the Russian text translation is installed in that folder (SetupActivity): its Cyrillic needs drawn glyphs
-		if (access((gameDir + "/.flipendo-text").c_str(), F_OK) == 0)
-			args.push_back("--cyrillic");
+		// a text translation with letters the fonts lack is installed in that folder (SetupActivity): the marker holds its encoding
+		// (cp1251, cp1257, geo), whose letters are drawn from Noto Sans; the older markers (any other text) mean Russian
+		{
+			std::ifstream marker(gameDir + "/.flipendo-text");
+			if (marker)
+			{
+				std::string encoding;
+				std::getline(marker, encoding);
+				while (!encoding.empty() && (encoding.back() == '\r' || encoding.back() == ' '))
+					encoding.pop_back();
+				if (encoding == "cp1251" || encoding == "cp1257" || encoding == "geo")
+					args.push_back("--text-encoding=" + encoding);
+				else
+					args.push_back("--cyrillic");
+			}
+		}
 		// The engine's own copy of AdamJD's controls (Improved movement, HP1) stays off: the movement mod (on by default, its
 		// packages: SetupActivity installs it) is the one that is used.
 		args.push_back("--classic-movement");

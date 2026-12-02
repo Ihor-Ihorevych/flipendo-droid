@@ -104,7 +104,7 @@ def check(game, code, with_source, refs):
                 continue
             if enc:
                 try:
-                    data = value.encode(enc)
+                    data = T.encode_text(value, enc)
                 except UnicodeEncodeError as e:
                     errors.append("%s: %r cannot be written in %s" % (where, value[e.start:e.end], enc))
                     data = b""

@@ -4157,9 +4157,19 @@ public class SetupActivity extends Activity {
         return TEXT_LANG.equals(code) || (code != null && code.startsWith(TEXT_PREFIX));
     }
 
-    /** Whether the translation is Cyrillic text: the game then draws its bytes with the glyphs of Noto Sans (HP1Cyrillic.cpp). */
-    static boolean isCyrillicText(String code) {
-        return TEXT_LANG.equals(code) || "text-rsl".equals(code) || "text-ukr".equals(code) || "text-bel".equals(code);
+    /**
+     * The single-byte encoding of a translation whose letters the games' fonts lack (the game then draws those bytes with the glyphs
+     * of Noto Sans, HP1Cyrillic.cpp, --text-encoding=): "cp1251" (Cyrillic), "cp1257" (Latvian), "geo" (Georgian); null for the
+     * Latin-1 languages, whose letters the fonts have.
+     */
+    static String textEncoding(String code) {
+        if (TEXT_LANG.equals(code) || "text-rsl".equals(code) || "text-ukr".equals(code) || "text-bel".equals(code)) {
+            return "cp1251";
+        }
+        if ("text-lav".equals(code)) {
+            return "cp1257";
+        }
+        return "text-geo".equals(code) ? "geo" : null;
     }
 
     /** The codes of the translations this APK carries for HP1 (assets/text/hp1/<code>/). */
@@ -4556,8 +4566,9 @@ public class SetupActivity extends Activity {
             done++;
         }
         writeSmallFile(new File(gameDir, TEXT_LANG_MARKER), legacy ? TEXT_LANG : code);
-        if (isCyrillicText(legacy ? TEXT_LANG : code)) {
-            writeSmallFile(new File(gameDir, TEXT_MARKER), TEXT_LANG); // the engine draws Cyrillic glyphs (--cyrillic)
+        String encoding = textEncoding(legacy ? TEXT_LANG : code);
+        if (encoding != null) {
+            writeSmallFile(new File(gameDir, TEXT_MARKER), encoding); // the engine draws those letters (--text-encoding=<encoding>)
         } else {
             new File(gameDir, TEXT_MARKER).delete(); // Latin-1 letters: bytes 0xC0 and up must not be drawn as other letters
         }

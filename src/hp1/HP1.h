@@ -51,7 +51,7 @@ namespace HP1
 	// src/hp1/mods/TextureOverrides.cpp). False uploads the texture's own mipmaps.
 	bool LoadTextureOverride(UTexture* texture, TextureFormat& format, Array<UnrealMipmap>& mips);
 
-	void InitCyrillic(); // --cyrillic: Russian text in Windows-1251, glyphs drawn from Noto Sans (HP1Cyrillic.cpp)
+	void InitCyrillic(); // --text-encoding=cp1251|cp1257|geo (--cyrillic: cp1251): translated text in a single-byte encoding, the letters the fonts lack drawn from Noto Sans (HP1Cyrillic.cpp)
 	// --level=<map> (src/hp1/HP1LevelStart.cpp). Engine::LoginPlayer, before Possess: the first level started with
 	// --level gets the story flow and the state a player carries in.
 	void LevelStartPlayer(UPlayerPawn* pawn, const std::string& map);

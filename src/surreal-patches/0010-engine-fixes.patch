@@ -1004,7 +1004,7 @@ index 6aab46e1..528c3c61 100644
 +}
 +
 +// Text that stays 8-bit (a code point is a byte, UFont::ByteText): HP1's and HP2's texts on Android, and the Windows-1251
-+// translation with --cyrillic (src/hp1/HP1Cyrillic.cpp). Its bytes are drawn as they are, so they must not be decoded.
++// translation with --cyrillic or --text-encoding (src/hp1/HP1Cyrillic.cpp). Its bytes are drawn as they are, so they must not be decoded.
 +static bool TextStays8Bit()
 +{
 +	if (!engine || !engine->LaunchInfo.IsKnowWonder())
@@ -1012,7 +1012,7 @@ index 6aab46e1..528c3c61 100644
 +#ifdef __ANDROID__
 +	return true;
 +#else
-+	return commandline && commandline->HasArg("", "--cyrillic");
++	return commandline && (commandline->HasArg("", "--cyrillic") || commandline->HasArg("", "--text-encoding"));
 +#endif
 +}
 +

@@ -117,6 +117,16 @@ namespace KW
 	// An 8-bit (paletted) or 24/32-bit uncompressed Windows BMP as BGRA8 rows, top row first: the save thumbnails
 	// (src/knowwonder/KWSave.cpp) and HP2's front end art.
 	bool ReadBMP(const Array<uint8_t>& file, int& width, int& height, Array<uint8_t>& bgra);
+
+	// The single-byte encodings of the translated texts (src/knowwonder/KWTextEncoding.cpp, docs/translation.md): HP1's and HP2's
+	// fonts only have Windows-1252 glyphs, the bytes of the other encodings are drawn from a TrueType font (src/hp1/HP1Cyrillic.cpp).
+	enum class TextEncoding { Cp1251, Cp1257, Georgian };
+	// "cp1251", "cp1257" or "geo" (the --text-encoding= values); false for any other name
+	bool ParseTextEncoding(const std::string& name, TextEncoding& encoding);
+	// The character a byte (0x80..0xFF) stands for in the encoding; 0 when the game's own font glyph at that byte is the right one
+	char32_t TextByteToUnicode(TextEncoding encoding, unsigned char c);
+	// The capital of a lower-case letter (Cyrillic, Latin Extended-A), the letter itself when it has none: for fonts that draw capitals only
+	char32_t TextCapitalOf(char32_t cp);
 	// Engine::LoadMap, after the LevelInfo is found: UGameEngine::LoadMap sets an empty LevelEnterText to URL.Map
 	// ("Lev_Tut1.unr"); HPConsole.doLevelSave names the save slot (and its thumbnail) after it.
 	void LevelInfoLoaded(ULevelInfo* levelInfo, const std::string& urlMap);

@@ -1,5 +1,6 @@
 #include "Precomp.h"
 #include "HP1.h"
+#include "KW.h"
 #include "Engine.h"
 #include "Package/Package.h"
 #include "Package/PackageManager.h"
@@ -8,11 +9,13 @@
 #include "Packages/Engine/Resources/UPalette.h"
 #include "Packages/Engine/Resources/Textures/UTexture.h"
 #include "Utils/CommandLine.h"
+#include "Utils/File.h"
 #include "Utils/Logger.h"
 #include "miniz/miniz.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <map>
 #include <vector>
@@ -44,40 +47,29 @@ namespace Schrift
 #undef Raster
 using namespace Schrift;
 
-// A Russian text translation (--cyrillic) for HP1, which has no Cyrillic in its fonts: the translation's .int files are
-// written in Windows-1251, so the bytes 0xC0..0xFF (and a few others) are Cyrillic letters. The game's fonts are textures with
-// Latin glyphs only; for those bytes the font gets glyphs drawn here from Noto Sans (SurrealEngine.pk3, SIL Open Font
-// License), sized and coloured after the font's own 'A' so they sit on its baseline in its colours. Not a port of anything
+// A text translation with letters the game's fonts lack (--text-encoding=cp1251|cp1257|geo, or --cyrillic for cp1251): HP1 and
+// HP2 have no Cyrillic, Latvian or Georgian in their fonts. The translation's text files are single-byte (Windows-1251 for
+// Russian, Ukrainian and Belarusian, Windows-1257 for Latvian, a table of our own for Georgian: KWTextEncoding.cpp), so the
+// bytes the fonts show wrongly (0xC0..0xFF and a few more) stand for those letters. The game's fonts are textures with Latin
+// glyphs only; for those bytes the font gets glyphs drawn here from Noto Sans and Noto Sans Georgian (SurrealEngine.pk3, SIL
+// Open Font License), sized and coloured after the font's own 'A' so they sit on its baseline in its colours. Not a port of anything
 // in the original game (a localized release shipped redrawn font textures instead).
 
 namespace HP1
 {
 	namespace
 	{
-		// Windows-1251 bytes that are not Latin-1, as Unicode
-		char32_t Cp1251ToUnicode(unsigned char c)
+		KW::TextEncoding Encoding = KW::TextEncoding::Cp1251;
+
+		char32_t ByteToUnicode(unsigned char c)
 		{
-			if (c >= 0xC0)
-				return 0x410 + (c - 0xC0);
-			switch (c)
-			{
-			case 0xA8: return 0x401; case 0xB8: return 0x451; // Ё ё
-			case 0xAA: return 0x404; case 0xBA: return 0x454; // Є є
-			case 0xAF: return 0x407; case 0xBF: return 0x457; // Ї ї
-			case 0xB2: return 0x406; case 0xB3: return 0x456; // І і
-			case 0xA1: return 0x40E; case 0xA2: return 0x45E; // Ў ў
-			case 0xA5: return 0x490; case 0xB4: return 0x491; // Ґ ґ
-			case 0xB9: return 0x2116; // №
-			case 0x84: return 0x201E; case 0x85: return 0x2026; case 0x8B: return 0x2039; case 0x9B: return 0x203A;
-			case 0x91: return 0x2018; case 0x92: return 0x2019; case 0x93: return 0x201C; case 0x94: return 0x201D;
-			case 0x96: return 0x2013; case 0x97: return 0x2014;
-			default: return 0;
-			}
+			return KW::TextByteToUnicode(Encoding, c);
 		}
 
-		std::vector<uint8_t> TtfData;
+		std::vector<uint8_t> TtfData, GeorgianData;
 		SFT_Font* TtfFont = nullptr;
-		bool TtfTried = false;
+		SFT_Font* GeorgianFont = nullptr;
+		bool TtfTried = false, GeorgianTried = false;
 
 		bool ReadFile(const std::string& path, std::vector<uint8_t>& out)
 		{
@@ -108,32 +100,48 @@ namespace HP1
 			return ok;
 		}
 
+		// A font of SurrealEngine.pk3 (noto/<name>), else one of the system's
+		SFT_Font* LoadFont(const char* name, std::vector<const char*> systemPaths, std::vector<uint8_t>& data)
+		{
+			std::vector<std::string> pk3s;
+			if (const char* home = std::getenv("HOME"))
+				pk3s.push_back(std::string(home) + "/.surrealengine/SurrealEngine.pk3");
+			pk3s.push_back((std::filesystem::path(OS::executable_path()) / "SurrealEngine.pk3").string()); // desktop: next to the exe
+			pk3s.push_back("SurrealEngine.pk3");
+			for (const std::string& pk3 : pk3s)
+			{
+				if (ReadFromPk3(pk3, (std::string("noto/") + name).c_str(), data))
+					break;
+			}
+			if (data.empty())
+			{
+				for (const char* path : systemPaths)
+				{
+					if (ReadFile(path, data))
+						break;
+				}
+			}
+			return data.empty() ? nullptr : sft_loadmem(data.data(), data.size());
+		}
+
 		SFT_Font* LoadTtf()
 		{
 			if (TtfTried)
 				return TtfFont;
 			TtfTried = true;
-			std::vector<std::string> pk3s;
-			if (const char* home = std::getenv("HOME"))
-				pk3s.push_back(std::string(home) + "/.surrealengine/SurrealEngine.pk3");
-			pk3s.push_back("SurrealEngine.pk3");
-			for (const std::string& pk3 : pk3s)
-			{
-				if (ReadFromPk3(pk3, "noto/NotoSans-Regular.ttf", TtfData))
-					break;
-			}
-			if (TtfData.empty())
-			{
-				for (const char* path : { "/system/fonts/NotoSans-Regular.ttf", "/system/fonts/Roboto-Regular.ttf" })
-				{
-					if (ReadFile(path, TtfData))
-						break;
-				}
-			}
-			if (!TtfData.empty())
-				TtfFont = sft_loadmem(TtfData.data(), TtfData.size());
-			LogMessage(std::string("Cyrillic glyphs: ") + (TtfFont ? "Noto Sans loaded" : "no TrueType font found, Russian text stays blank"));
+			TtfFont = LoadFont("NotoSans-Regular.ttf", { "/system/fonts/NotoSans-Regular.ttf", "/system/fonts/Roboto-Regular.ttf" }, TtfData);
+			LogMessage(std::string("Text glyphs: ") + (TtfFont ? "Noto Sans loaded" : "no TrueType font found, the translated letters stay blank"));
 			return TtfFont;
+		}
+
+		SFT_Font* LoadGeorgian()
+		{
+			if (GeorgianTried)
+				return GeorgianFont;
+			GeorgianTried = true;
+			GeorgianFont = LoadFont("NotoSansGeorgian-Regular.ttf", { "/system/fonts/NotoSansGeorgian-Regular.ttf" }, GeorgianData);
+			LogMessage(std::string("Georgian glyphs: ") + (GeorgianFont ? "Noto Sans Georgian loaded" : "no Georgian font found, Georgian text stays blank"));
+			return GeorgianFont;
 		}
 
 		// What a game font looks like, from its 'A'
@@ -271,6 +279,22 @@ namespace HP1
 				em = look.capHeight * 100.0 / probeMetrics.minHeight;
 			sft.xScale = sft.yScale = std::max(em, 6.0);
 
+			// Georgian (Mkhedruli) has no capitals: its round letters stand about as tall as a lower-case Latin x-height, so
+			// the Georgian font is scaled for ო (U+10DD) to reach four fifths of the cap height
+			SFT georgian = {};
+			if (Encoding == KW::TextEncoding::Georgian && LoadGeorgian())
+			{
+				georgian.font = GeorgianFont;
+				georgian.flags = SFT_DOWNWARD_Y;
+				georgian.xScale = georgian.yScale = 100.0;
+				SFT_Glyph round = 0;
+				SFT_GMetrics roundMetrics = {};
+				double gem = look.capHeight / 0.714;
+				if (sft_lookup(&georgian, 0x10DD, &round) == 0 && sft_gmetrics(&georgian, round, &roundMetrics) == 0 && roundMetrics.minHeight > 0)
+					gem = look.capHeight * 0.8 * 100.0 / roundMetrics.minHeight;
+				georgian.xScale = georgian.yScale = std::max(gem, 6.0);
+			}
+
 			struct Drawn
 			{
 				int byte;
@@ -283,16 +307,18 @@ namespace HP1
 			std::vector<Drawn> drawn;
 			for (int b = 0x80; b < 0x100; b++)
 			{
-				char32_t cp = Cp1251ToUnicode((unsigned char)b);
+				char32_t cp = ByteToUnicode((unsigned char)b);
 				if (!cp)
 					continue;
-				if (look.upperOnly && cp >= 0x430 && cp <= 0x44F)
-					cp -= 0x20; // a capitals-only font: lowercase drawn as capitals, like its Latin
-				else if (look.upperOnly && cp == 0x451)
-					cp = 0x401;
+				if (look.upperOnly)
+					cp = KW::TextCapitalOf(cp); // a capitals-only font: lowercase drawn as capitals, like its Latin
+				const bool isGeorgian = cp >= 0x10D0 && cp <= 0x10FF;
+				if (isGeorgian && !georgian.font)
+					continue;
+				const SFT& drawer = isGeorgian ? georgian : sft;
 				SFT_Glyph glyph = 0;
 				SFT_GMetrics metrics = {};
-				if (sft_lookup(&sft, cp, &glyph) != 0 || sft_gmetrics(&sft, glyph, &metrics) != 0)
+				if (sft_lookup(&drawer, cp, &glyph) != 0 || sft_gmetrics(&drawer, glyph, &metrics) != 0)
 					continue;
 				Drawn d;
 				d.byte = b;
@@ -305,7 +331,7 @@ namespace HP1
 				{
 					d.coverage.resize((size_t)d.imageWidth * d.imageHeight);
 					SFT_Image image = { d.coverage.data(), d.imageWidth, d.imageHeight };
-					if (sft_render(&sft, glyph, image) != 0)
+					if (sft_render(&drawer, glyph, image) != 0)
 						d.coverage.clear();
 				}
 				drawn.push_back(std::move(d));
@@ -401,7 +427,7 @@ namespace HP1
 			Package* transient = engine->packages->GetTransientPackage();
 			if (!cls || !transient)
 				return;
-			UTexture* tex = UObject::Cast<UTexture>(transient->NewObject(NameString("FlipendoCyrillic" + std::to_string(AtlasCount++)), cls, ObjectFlags::Transient));
+			UTexture* tex = UObject::Cast<UTexture>(transient->NewObject(NameString("FlipendoGlyphs" + std::to_string(AtlasCount++)), cls, ObjectFlags::Transient));
 			if (!tex)
 				return;
 			auto bits = [](int v) { int b = 0; while ((1 << b) < v) b++; return b; };
@@ -423,14 +449,14 @@ namespace HP1
 			for (size_t i = 0; i < drawn.size(); i++)
 				atlas.glyphs[drawn[i].byte] = FontGlyph(tex, cells[i]);
 
-			LogMessage("Cyrillic glyphs for font " + font->Name.ToString() + ": cell " + std::to_string(look.cellHeight) + ", cap " +
+			LogMessage("Text glyphs for font " + font->Name.ToString() + ": cell " + std::to_string(look.cellHeight) + ", cap " +
 				std::to_string(look.capHeight) + ", outline " + std::to_string(look.outline) + (look.upperOnly ? ", capitals only" : "") +
 				", " + std::to_string(drawn.size()) + " glyphs in " + std::to_string(texWidth) + "x" + std::to_string(texHeight));
 		}
 
 		FontGlyph CyrillicGlyph(const UFont* font, unsigned char c)
 		{
-			if (c < 0x80 || !Cp1251ToUnicode(c))
+			if (c < 0x80 || !ByteToUnicode(c))
 				return {};
 			Atlas& atlas = Atlases[font];
 			if (!atlas.built)
@@ -449,11 +475,24 @@ namespace HP1
 		// the texts are 8-bit here (IniFile narrows the UTF-16 ones): a code point is a byte, drawn from the font page of that byte
 		UFont::ByteText = true;
 #endif
+		// --text-encoding=cp1251|cp1257|geo (the launcher writes the one of the installed translation); --cyrillic is cp1251
+		bool on = false;
 		if (commandline && commandline->HasArg("", "--cyrillic"))
+			on = true;
+		if (commandline && commandline->HasArg("", "--text-encoding"))
+		{
+			std::string name = commandline->GetArg("", "--text-encoding");
+			if (KW::ParseTextEncoding(name, Encoding))
+				on = true;
+			else
+				LogMessage("Text encoding: unknown '" + name + "' (cp1251, cp1257 or geo)");
+		}
+		if (on)
 		{
 			UFont::ExtraGlyph = &CyrillicGlyph;
 			UFont::ByteText = true; // the texts are 8-bit: a code point is a byte
-			LogMessage("Cyrillic text: on (Windows-1251 .int files, glyphs from Noto Sans)");
+			LogMessage(std::string("Text encoding: ") + (Encoding == KW::TextEncoding::Cp1257 ? "Windows-1257 (Latvian)" :
+				Encoding == KW::TextEncoding::Georgian ? "Georgian byte table" : "Windows-1251 (Cyrillic)") + ", glyphs from Noto Sans");
 		}
 	}
 }

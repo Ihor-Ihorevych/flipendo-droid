@@ -23,7 +23,7 @@ LANGS = {
     "pt-BR": ("ptb", "cp1252"),
     "pt-PT": ("ptp", "cp1252"),
     "lv": ("lav", "cp1257"),
-    "ka": ("geo", None),  # a custom byte table (phase 3)
+    "ka": ("geo", "geo"),  # our own byte table: the 33 letters of Mkhedruli in 0xC0..0xE0, Windows-1252 for the rest (encode_text)
 }
 CODE_ENCODING = {code: enc for code, enc in LANGS.values()}
 
@@ -51,6 +51,28 @@ NON_TEXT_KEY = re.compile(r"^(picture\d*|count)$", re.IGNORECASE)
 LETTER = re.compile(r"[^\W\d_]", re.UNICODE)
 # What must survive a translation unchanged: printf placeholders, markup, and the literal \n of the files.
 TOKEN = re.compile(r"%\d*[sdifc]|\\n|<[^<>]+>|\[[A-Za-z_]+\]")
+
+
+def encode_text(value, enc):
+    """The bytes a game reads for a text: Python's own codecs, and "geo", the Georgian table of src/knowwonder/KWTextEncoding.cpp
+    (U+10D0..U+10F0 -> 0xC0..0xE0, anything else Windows-1252 outside that byte range). Raises UnicodeEncodeError at the character
+    that has no byte."""
+    if enc != "geo":
+        return value.encode(enc)
+    out = bytearray()
+    for i, ch in enumerate(value):
+        cp = ord(ch)
+        if 0x10D0 <= cp <= 0x10F0:
+            out.append(0xC0 + cp - 0x10D0)
+            continue
+        try:
+            b = ch.encode("cp1252")
+        except UnicodeEncodeError:
+            raise UnicodeEncodeError("geo", value, i, i + 1, "not Georgian and not in Windows-1252")
+        if 0xC0 <= b[0] <= 0xE0:
+            raise UnicodeEncodeError("geo", value, i, i + 1, "its byte is one of the Georgian letters")
+        out += b
+    return bytes(out)
 
 
 def decode_bytes(data):

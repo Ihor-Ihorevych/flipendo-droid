@@ -47,6 +47,20 @@ and IsRemapped = 0; every font in HPMenu.u has 256 characters (8 pages of 32 or 
 
 Flipendo: `KW::CenteredTextLineX` (`src/knowwonder/KWCanvas.cpp`), used by RenderSubsystem::DrawText for both games.
 
+## Letters the font textures lack (translated texts)
+
+HP1's and HP2's fonts are paletted textures with the Windows-1252 Latin glyphs only (cells 0x80..0x9F are empty: no typographic quotes,
+dashes or ellipsis). A translation into another script is written as single-byte text and the engine draws the bytes the font shows
+wrongly from a TrueType font: `UFont::ByteText` makes `UFont::Codepoints` take every byte as a code point, `UFont::ExtraGlyph` (set by
+`HP1::InitCyrillic`, `src/hp1/HP1Cyrillic.cpp`) is asked first for a byte and returns a glyph from an atlas built per font at first use.
+The atlas cells copy the look of the font's own 'A' (cell height, baseline, cap height, fill and outline colours, capitals-only fonts
+get the capital of every small letter). The byte tables, `KW::TextByteToUnicode` (`src/knowwonder/KWTextEncoding.cpp`): Windows-1251
+(Russian, Ukrainian, Belarusian), Windows-1257 (Latvian: the 11 letters beyond Latin-1, where the byte is Latin-1's own letter the font's
+glyph stays), and our Georgian table (U+10D0..U+10F0 in 0xC0..0xE0), which uses Noto Sans Georgian scaled so that the round ო stands at
+0.8 of the font's cap height (Mkhedruli has no capitals). Checked on the desktop build with menu text in Latvian and Georgian (`--text-encoding=`):
+both draw on the baseline in the menu font; a line wider than the menu's box is clipped, in Latin text too (`tools/texts/check_texts.py` flags text longer than the field takes). Switched on by the launcher's `.flipendo-text` marker
+(Android) or `--text-encoding=<cp1251|cp1257|geo>` / `--cyrillic` (desktop; `SurrealEngine.pk3` next to the exe has the fonts).
+
 ## System fonts (Console.CreateNativeFont)
 
 `UConsole::execCreateNativeFont` calls the viewport's CreateNativeFont (vtable +156); Engine.dll's base UViewport
