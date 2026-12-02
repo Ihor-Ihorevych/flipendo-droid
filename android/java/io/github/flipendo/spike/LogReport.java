@@ -110,7 +110,7 @@ final class LogReport {
      */
     static File build(Context context, String which) throws IOException {
         File out = reportFile(context);
-        File game = new File(FlipendoActivity.GAME_DIR);
+        File game = new File(AppPaths.gameDir("hp1"));
         if (which == null) {
             which = context.getSharedPreferences("setup", Context.MODE_PRIVATE).getString(SetupActivity.PREF_GAME, "hp1");
         }
@@ -136,9 +136,9 @@ final class LogReport {
                     + (picked != null ? "\n\npicked folder: " + picked + "\n" + gameFolder(new File(picked)) : "\n\npicked folder: none\n");
             addText(zip, "game-folder.txt", folder);
             contents.add("game-folder.txt", folder.length());
-            // HP1 and HP2 (the C++ engine) write in FlipendoHP; a crash file only exists after a crash, the previous log after a second run
+            // HP1 and HP2 (the C++ engine) write in the app's config folder (AppPaths.config); a crash file only exists after a crash, the previous log after a second run
             for (String name : new String[] { "flipendo.log", "flipendo.prev.log", "crash.txt", "crash.prev.txt" }) {
-                File f = new File(game, name);
+                File f = new File(AppPaths.config(), name);
                 if (f.isFile()) {
                     addFile(zip, name, f);
                 }
@@ -151,7 +151,7 @@ final class LogReport {
             if (hp3) {
                 engineLog = addHp3(zip, context, contents);
             } else {
-                engineLog = new File(game, "flipendo.log").isFile();
+                engineLog = AppPaths.configFile("flipendo.log").isFile();
                 addHp3(zip, context, null); // whatever HP3 left, for the developer
             }
             addText(zip, "report-contents.txt", contents.text.toString());
@@ -181,11 +181,11 @@ final class LogReport {
     /**
      * Harry Potter 3 (the Rust engine) keeps its logs in its own folder, not in FlipendoHP: logs/game.log (what the scripts
      * logged and, once a second, what the player controls) and logs/audio.log, each rewritten when a run starts. Its other
-     * output goes to logcat. The folder is the picked one, else /sdcard/FlipendoHP3. True when game.log was found.
+     * output goes to logcat. The folder is the picked one, else the default HP3 folder. True when game.log was found.
      */
     private static boolean addHp3(ZipOutputStream zip, Context context, Contents contents) throws IOException {
         String picked = context.getSharedPreferences("setup", Context.MODE_PRIVATE).getString(SetupActivity.PREF_GAME_DIR_HP3, null);
-        File dir = new File(picked != null && !picked.isEmpty() ? picked : SetupActivity.HP3_DIR);
+        File dir = new File(picked != null && !picked.isEmpty() ? picked : AppPaths.gameDir("hp3"));
         if (!dir.isDirectory()) {
             if (contents != null) {
                 contents.text.append("MISSING  HP3 folder  (").append(dir).append(")\n");
@@ -274,9 +274,9 @@ final class LogReport {
     private static String deviceInfo(Context context) {
         StringBuilder s = new StringBuilder();
         s.append("version: ").append(version(context)).append('\n');
-        String renderer = SetupActivity.readSmallFile(new File(FlipendoActivity.GAME_DIR, FlipendoActivity.RENDERER_FILE));
+        String renderer = SetupActivity.readSmallFile(AppPaths.configFile(FlipendoActivity.RENDERER_FILE));
         s.append("renderer: ").append(renderer != null && !renderer.isEmpty() ? renderer : "opengl (default)").append(" (the GPU and driver are in flipendo.log)\n");
-        String hp3 = SetupActivity.readSmallFile(new File(FlipendoActivity.GAME_DIR, FlipendoActivity.RENDERER_FILE_HP3));
+        String hp3 = SetupActivity.readSmallFile(AppPaths.configFile(FlipendoActivity.RENDERER_FILE_HP3));
         s.append("HP3 renderer: ").append(hp3 != null && !hp3.isEmpty() ? hp3 : "auto (Vulkan, else OpenGL ES)").append(" (the GPU line of the hp3 log)\n");
         s.append("manufacturer: ").append(Build.MANUFACTURER).append('\n');
         s.append("brand: ").append(Build.BRAND).append('\n');
@@ -431,7 +431,7 @@ final class LogReport {
 
     /** The FATAL line the engine wrote last, for the "game stopped" screen. */
     static String lastFatal() {
-        File log = new File(FlipendoActivity.GAME_DIR, "flipendo.log");
+        File log = AppPaths.configFile("flipendo.log");
         if (!log.isFile()) {
             return null;
         }

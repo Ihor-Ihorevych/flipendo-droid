@@ -55,7 +55,7 @@ The PS1 games are the third runtime of the APK, next to the PC engine and HP3, a
 | Discs | `Ps1DiscConverter`, `Ps1Setup` (tested) | find a disc, MDF to BIN/CUE, picked files and folders, BIOS check |
 | Launcher | `SetupActivity` | PC / PS1 tabs; the PS1 tab has its own game choice (`ps1.game`), so the PC choice is kept |
 
-- **Where things are**: discs are looked for in `/sdcard/FlipendoPS1/HP1` and `HP2` (and one folder inside), unless the
+- **Where things are**: discs are looked for in `<files>/FlipendoPS1/HP1` and `HP2` (`<files>` = `/sdcard/Android/data/io.github.flipendo.spike/files/`; an old `/sdcard/FlipendoPS1` still counts while *All files access* is on) (and one folder inside), unless the
   player picks a folder (*Choose folder*) or one image file (*Choose image file*; a picked `.mds` means its `.mdf`, a
   `.bin` its `.cue`). A picked file wins over a picked folder, which wins over the default folder. Converted images go to
   `<game folder>/disc`, memory cards and save states to `<game folder>/saves`.
@@ -77,7 +77,7 @@ The PS1 games are the third runtime of the APK, next to the PC engine and HP3, a
   180%), *Reset* puts all back, *Done* resumes the game. Saved in the `:ps1` process's preferences `ps1pad`
   (`g<group>_x`, `_y` as fractions of the screen, `_s` the scale), one layout for both games.
 - **Start from adb** (a development aid; the activity is exported):
-  `adb shell am start -n io.github.flipendo.spike/.Ps1Activity --es ps1.disc /sdcard/FlipendoPS1/HP2/HARRY_POTTER_2.cue --es ps1.game hp2 --ei ps1.scale 2`
+  `adb shell am start -n io.github.flipendo.spike/.Ps1Activity --es ps1.disc /sdcard/Android/data/io.github.flipendo.spike/files/FlipendoPS1/HP2/HARRY_POTTER_2.cue --es ps1.game hp2 --ei ps1.scale 2`
   and `adb logcat -s ps1host:* ps1core:*` (the host logs the speed every 600 frames).
 - **Build**: `android/build-apk.sh` fetches and builds the core and the host with the rest; needs nothing more than the
   APK build already does.
@@ -95,7 +95,7 @@ The PS1 games are the third runtime of the APK, next to the PC engine and HP3, a
 
 `android/build-apk.sh --selfpack ... --ps1-hp1 HP1.chd --ps1-hp2 HP2.chd` puts the discs in the self pack
 (`assets/ps1data/hp1`, `hp2`, each with a `.stamp`). The first time the PS1 tab's Play is pressed for a game that has
-no disc picked by the player, the launcher unpacks it with `installBundle` into `/sdcard/FlipendoPS1/HP1` or `HP2`
+no disc picked by the player, the launcher unpacks it with `installBundle` into `<files>/FlipendoPS1/HP1` or `HP2`
 (progress in the footer), then starts it; later starts skip the unpacking until the stamp changes. The PS1 discs have their own
 stamps and are not part of the PC game's stamp, so adding them does not reinstall HP1.
 

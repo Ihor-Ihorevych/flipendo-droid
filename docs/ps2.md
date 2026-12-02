@@ -25,8 +25,8 @@ runner translates the game's program to C++ and compiles it on the phone, once, 
 
 | What | Where |
 |---|---|
-| Disc | `/sdcard/FlipendoPS2/HP2` (an image or the unpacked files), or picked in the tab |
-| Saves (memory card `mc.ps2`) | `/sdcard/FlipendoPS2/HP2/saves` |
+| Disc | `<files>/FlipendoPS2/HP2` (`<files>` = `/sdcard/Android/data/io.github.flipendo.spike/files/`; an image or the unpacked files), or picked in the tab |
+| Saves (memory card `mc.ps2`) | `<files>/FlipendoPS2/HP2/saves` |
 | Translated game, logs | `files/ps2/SLES-51192/` (`ee-live`, `vu1-live`, `game/logs`) |
 | Extra switches | `files/ps2/SLES-51192/game/env.txt`, one `KEY=VALUE` per line (`PS2_RENDERER=exact`, `PS2_GPU_BACKEND=vulkan`, `PS2_SPEED_LOG=1` ...) |
 

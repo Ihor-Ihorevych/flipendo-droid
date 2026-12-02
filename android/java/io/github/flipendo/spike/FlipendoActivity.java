@@ -155,7 +155,9 @@ public class FlipendoActivity extends SDLActivity {
         if (save) saveScales();
     }
 
-    static final String GRAPHICS_FIX_FILE = "/sdcard/FlipendoHP/.flipendo-gltest"; // read by the OpenGL scene shader (GLRenderDevice.cpp)
+    static File graphicsFixFile() {
+        return AppPaths.configFile(".flipendo-gltest"); // read by the OpenGL scene shader (GLRenderDevice.cpp)
+    }
 
     /**
      * Settings > Graphics fix: for a GPU whose level walls and floors come out black while the characters are fine. The choice is a
@@ -166,7 +168,7 @@ public class FlipendoActivity extends SDLActivity {
                 tr("Lightmap with a plain bilinear filter"), tr("Textures without mip levels"), tr("Plain bilinear filter for every texture"),
                 tr("Lightmap read at level 0 (textureLod)"), tr("Lightmap read by texel (texelFetch)"), tr("Test: show the lightmap only"), tr("Test: show the lightmap coordinates") };
         final String[] values = { "none", "lightmap", "extra", "lmsampler", "nomip", "plainsamplers", "lmlod", "lmfetch", "lmraw", "lmuv" };
-        String current = SetupActivity.readSmallFile(new File(GRAPHICS_FIX_FILE));
+        String current = SetupActivity.readSmallFile(graphicsFixFile());
         int selected = 0;
         for (int i = 0; i < values.length; i++) {
             if (values[i].equals(current)) selected = i;
@@ -181,7 +183,7 @@ public class FlipendoActivity extends SDLActivity {
                                 d.dismiss();
                                 if (which == was) return;
                                 try {
-                                    SetupActivity.writeSmallFile(new File(GRAPHICS_FIX_FILE), values[which]);
+                                    SetupActivity.writeSmallFile(graphicsFixFile(), values[which]);
                                 } catch (IOException e) {
                                     android.util.Log.e("flipendo", "could not keep the graphics fix: " + e);
                                     return;
@@ -224,7 +226,7 @@ public class FlipendoActivity extends SDLActivity {
     /** The game folder this run plays (found by the launcher or picked by the player); the default place if none was passed. */
     protected String gameDir() {
         String dir = getIntent() != null ? getIntent().getStringExtra(SetupActivity.EXTRA_GAME_DIR) : null;
-        return dir != null ? dir : GAME_DIR;
+        return dir != null ? dir : AppPaths.gameDir("hp1");
     }
 
     private static final int REQUEST_MOD_FILE = 11;
@@ -280,7 +282,7 @@ public class FlipendoActivity extends SDLActivity {
     }
 
     void restartWith(String wishFile, String value) {
-        restartWithIn(new File(GAME_DIR), wishFile, value);
+        restartWithIn(new File(AppPaths.config()), wishFile, value);
     }
 
     /** restartWith with the wish file in a given folder (HP2's language wish lives in its own game folder). */
@@ -401,9 +403,9 @@ public class FlipendoActivity extends SDLActivity {
                 if (modOffAfterSave) {
                     // the mod can't aim in this level: switch it off, restart, and the game loads this save by itself
                     modOffAfterSave = false;
-                    new File(GAME_DIR).mkdirs();
+                    new File(AppPaths.config()).mkdirs();
                     try {
-                        SetupActivity.writeSmallFile(new File(GAME_DIR, ".selfpack-autoload"), String.valueOf(slot));
+                        SetupActivity.writeSmallFile(AppPaths.configFile(".selfpack-autoload"), String.valueOf(slot));
                     } catch (IOException e) {
                         android.util.Log.e("flipendo", "could not write the autoload wish: " + e);
                     }
@@ -654,19 +656,16 @@ public class FlipendoActivity extends SDLActivity {
         }
     }
 
-    /** The game folder: the user's own HP1 install (Maps, System, Textures...) lives here. */
-    static final String GAME_DIR = "/sdcard/FlipendoHP";
-
-    /** The renderer choice in GAME_DIR: "vulkan" (default), "opengl" (Settings) or "opengl-auto" (Vulkan failed; android_main.cpp). */
+    /** The renderer choice in AppPaths.config(): "vulkan" (default), "opengl" (Settings) or "opengl-auto" (Vulkan failed; android_main.cpp). */
     static final String RENDERER_FILE = ".flipendo-renderer";
 
-    /** HP3's own renderer choice in GAME_DIR (its Rust engine is not SurrealEngine): none or "vulkan" = Vulkan, falling
+    /** HP3's own renderer choice in AppPaths.config() (its Rust engine is not SurrealEngine): none or "vulkan" = Vulkan, falling
      *  back to OpenGL ES when this phone's Vulkan driver cannot run it; "opengl" = OpenGL ES (GameActivity: HP3_BACKEND). */
     static final String RENDERER_FILE_HP3 = ".flipendo-renderer-hp3";
 
     /** HP3_BACKEND for the Rust engine from HP3's renderer choice: "gl" when OpenGL ES was picked, else "auto". */
     protected static String hp3Backend() {
-        return "opengl".equals(SetupActivity.readSmallFile(new File(GAME_DIR, RENDERER_FILE_HP3))) ? "gl" : "auto";
+        return "opengl".equals(SetupActivity.readSmallFile(AppPaths.configFile(RENDERER_FILE_HP3))) ? "gl" : "auto";
     }
 
     /** The renderer choice file of a game. */
@@ -674,9 +673,10 @@ public class FlipendoActivity extends SDLActivity {
         return hp3 ? RENDERER_FILE_HP3 : RENDERER_FILE;
     }
 
-    /** Needs "All files access" to read the game data; opens the system page for it on first launch. */
+    /** A game folder in the app's own folder needs no permission; one at the storage root (an old install, or a picked folder)
+     *  needs "All files access", and this opens the system page for it. */
     private boolean ensureStorageAccess() {
-        if (SetupActivity.hasStorageAccess(this)) {
+        if (SetupActivity.hasStorageAccess(this) || gameDir().startsWith(AppPaths.base().getPath())) {
             return true;
         }
         if (android.os.Build.VERSION.SDK_INT < 30) {
@@ -690,7 +690,7 @@ public class FlipendoActivity extends SDLActivity {
 
     /** The engine's own UI resources (SurrealEngine.pk3) ship inside the APK; the engine looks for them in $HOME. */
     private void installResources() {
-        File target = new File(GAME_DIR + "/.surrealengine/SurrealEngine.pk3");
+        File target = AppPaths.configFile(".surrealengine/SurrealEngine.pk3");
         try {
             target.getParentFile().mkdirs();
             try (InputStream in = getAssets().open("SurrealEngine.pk3")) {
@@ -738,6 +738,13 @@ public class FlipendoActivity extends SDLActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         Tr.init(this); // the language chosen in the launcher
+        new File(AppPaths.config()).mkdirs();
+        try {
+            // where the engine's own files (log, crash report, renderer choice, start level...) are: android_main.cpp
+            android.system.Os.setenv("FLIPENDO_ROOT", AppPaths.config(), true);
+        } catch (android.system.ErrnoException e) {
+            android.util.Log.w("flipendo", "FLIPENDO_ROOT: " + e);
+        }
         android.util.Log.i("flipendo", tr("Flipendo for Android ") + LogReport.version(this));
         if (ensureStorageAccess()) {
             installResources();
@@ -1022,7 +1029,7 @@ public class FlipendoActivity extends SDLActivity {
 
         {
             boolean hp3 = ((FlipendoActivity) getContext()).isHp3();
-            String r = SetupActivity.readSmallFile(new File(GAME_DIR, rendererFile(hp3)));
+            String r = SetupActivity.readSmallFile(AppPaths.configFile(rendererFile(hp3)));
             // SurrealEngine: OpenGL ES unless Vulkan was picked (android_main.cpp); HP3: Vulkan unless OpenGL ES was
             rendererGL = hp3 ? "opengl".equals(r) : !"vulkan".equals(r);
             rendererAuto = "opengl-auto".equals(r);

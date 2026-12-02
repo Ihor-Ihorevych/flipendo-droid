@@ -25,8 +25,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Launcher activity. Gets "All files access", and when this APK carries the game ("self pack", assets/gamedata/),
- * unpacks it into the game folder with a progress bar before starting the game. A plain APK has no bundled data and
+ * Launcher activity. The games live in the app's own folder (AppPaths: no permission needed; "All files access" is asked only for
+ * a game folder at the storage root). When this APK carries the game ("self pack", assets/gamedata/),
+ * it unpacks it into the game folder with a progress bar before starting the game. A plain APK has no bundled data and
  * goes straight on. Files that already exist are never overwritten (saves, ini files, the user's own copy).
  */
 public class SetupActivity extends Activity {
@@ -39,7 +40,6 @@ public class SetupActivity extends Activity {
     private TextView status;
     private ProgressBar bar;
     private android.view.View startScreen; // the splash with the progress: what the problem cards go back to
-    private boolean askedPermission;
     private boolean started;
     private boolean gameReady;  // the game data is there: start the game once the splash has been up long enough
     private long splashUntil;   // uptime until which the splash stays (held while the channel link is open)
@@ -974,7 +974,7 @@ public class SetupActivity extends Activity {
     /** The marker of HP1's game folder in use, else of the default one (the folder is picked in Settings > Game folders). */
     private File hdMarkerFile() {
         File game = locateGame("hp1");
-        return new File(game != null ? game : new File(FlipendoActivity.GAME_DIR), HD_MARKER);
+        return new File(game != null ? game : new File(AppPaths.gameDir("hp1")), HD_MARKER);
     }
 
     /** Nothing left to ask for: every pack this language needs is installed, or its verified zip is waiting for the next Play. */
@@ -1277,7 +1277,9 @@ public class SetupActivity extends Activity {
     private LinearLayout slotsBox, slotsRow;
     private TextView deleteSave; // under the slots: deletes the selected saved game
     static final String PREF_START = "hp2Start"; // "new" or "load:N": what Play does in HP2
-    static final String START_FILE = "/sdcard/FlipendoHP/hp2_start.txt"; // read by HP2::OpenStartMenu
+    static File startFile() {
+        return AppPaths.configFile("hp2_start.txt"); // read by HP2::OpenStartMenu
+    }
 
     /** One half of the game control (a gamepad moves between the halves and A picks one). */
     private TextView gamePill(String text, final String value) {
@@ -1657,7 +1659,7 @@ public class SetupActivity extends Activity {
         ps1Title.setText("PS1  ·  " + pick(game, tr("HARRY POTTER 1: PHILOSOPHER'S STONE"), tr("HARRY POTTER 2: CHAMBER OF SECRETS"), ""));
 
         String pickedDisc = p.getString(Ps1Setup.PREF_DISC + game, null), pickedFolder = p.getString(Ps1Setup.PREF_FOLDER + game, null);
-        File disc = hasStorageAccess(this) ? Ps1Setup.resolveDisc(pickedDisc, pickedFolder, Ps1Setup.defaultDir(game)) : null;
+        File disc = Ps1Setup.resolveDisc(pickedDisc, pickedFolder, Ps1Setup.defaultDir(game));
         if (disc != null) {
             ps1DiscText.setTextColor(0xFF9BE39B);
             ps1DiscText.setText(disc.getPath() + (Ps1DiscConverter.needsConversion(disc) ? tr("\n(converted for the emulator the first time you play)") : ""));
@@ -1714,6 +1716,7 @@ public class SetupActivity extends Activity {
 
     private void pickPs1Folder() {
         ps1PickGame = ps1Game();
+        if (needAccessFirst()) return;
         try {
             startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), REQUEST_PS1_FOLDER);
         } catch (RuntimeException e) {
@@ -1724,6 +1727,7 @@ public class SetupActivity extends Activity {
     /** The system file picker, for a disc image (REQUEST_PS1_DISC) or a BIOS file (REQUEST_PS1_BIOS). */
     private void pickPs1File(int request) {
         ps1PickGame = ps1Game();
+        if (needAccessFirst()) return;
         try {
             Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             pick.addCategory(Intent.CATEGORY_OPENABLE);
@@ -1846,8 +1850,8 @@ public class SetupActivity extends Activity {
     /** The disc of the PS2 tab: the image or folder the player picked, else what is in the default folder. Null when there is none. */
     private File ps2Disc() {
         android.content.SharedPreferences p = getSharedPreferences("setup", MODE_PRIVATE);
-        return hasStorageAccess(this) ? Ps2Setup.resolveDisc(p.getString(Ps2Setup.PREF_DISC + "hp2", null), p.getString(Ps2Setup.PREF_FOLDER + "hp2", null),
-                Ps2Setup.defaultDir("hp2")) : null;
+        return Ps2Setup.resolveDisc(p.getString(Ps2Setup.PREF_DISC + "hp2", null), p.getString(Ps2Setup.PREF_FOLDER + "hp2", null),
+                Ps2Setup.defaultDir("hp2"));
     }
 
     private void refreshPs2() {
@@ -1887,6 +1891,7 @@ public class SetupActivity extends Activity {
     }
 
     private void pickPs2Folder() {
+        if (needAccessFirst()) return;
         try {
             startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), REQUEST_PS2_FOLDER);
         } catch (RuntimeException e) {
@@ -1895,6 +1900,7 @@ public class SetupActivity extends Activity {
     }
 
     private void pickPs2File() {
+        if (needAccessFirst()) return;
         try {
             Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             pick.addCategory(Intent.CATEGORY_OPENABLE);
@@ -1944,11 +1950,6 @@ public class SetupActivity extends Activity {
     /** Play on the PS2 tab: checks the disc, then prepares the game on the phone (the first time) or plays it. */
     private void startPs2() {
         if (ps2Starting) return;
-        if (!hasStorageAccess(this)) {
-            ps2Message.setTextColor(0xFFFF8A80);
-            ps2Message.setText(tr("Flipendo needs access to the phone's storage to read the disc. Open the app again to allow it."));
-            return;
-        }
         final File disc = ps2Disc();
         if (disc == null) {
             ps2Message.setTextColor(0xFFFF8A80);
@@ -1980,11 +1981,6 @@ public class SetupActivity extends Activity {
     /** Play on the PS1 tab: finds the disc, converts an .mdf to BIN/CUE once, and starts the emulator. */
     private void startPs1() {
         if (ps1Starting) return;
-        if (!hasStorageAccess(this)) {
-            ps1Message.setTextColor(0xFFFF8A80);
-            ps1Message.setText(tr("Flipendo needs access to the phone's storage to read the disc. Open the app again to allow it."));
-            return;
-        }
         android.content.SharedPreferences p = getSharedPreferences("setup", MODE_PRIVATE);
         final String game = ps1Game();
         final String pickedDisc = p.getString(Ps1Setup.PREF_DISC + game, null), pickedFolder = p.getString(Ps1Setup.PREF_FOLDER + game, null);
@@ -2080,7 +2076,7 @@ public class SetupActivity extends Activity {
 
     private SlotInfo[] readSlots() {
         SlotInfo[] slots = new SlotInfo[6];
-        File game = hasStorageAccess(this) ? hp2Folder() : null;
+        File game = hp2Folder();
         File folder = game != null ? saveFolder(game) : null;
         File[] files = folder != null ? folder.listFiles() : null;
         for (int i = 0; i < 6; i++) {
@@ -2136,7 +2132,7 @@ public class SetupActivity extends Activity {
             return;
         }
         SlotInfo[] slots = readSlots();
-        File game = hasStorageAccess(this) ? hp2Folder() : null;
+        File game = hp2Folder();
         android.content.SharedPreferences prefs = getSharedPreferences("setup", MODE_PRIVATE);
         String start = prefs.getString(PREF_START, null);
         // the newest save is the default; without one, a new game
@@ -2225,7 +2221,7 @@ public class SetupActivity extends Activity {
     }
 
     private void deleteSlot(int slot) {
-        File game = hasStorageAccess(this) ? hp2Folder() : null;
+        File game = hp2Folder();
         File folder = game != null ? saveFolder(game) : null;
         File[] files = folder != null ? folder.listFiles() : null;
         if (files == null) {
@@ -2303,7 +2299,7 @@ public class SetupActivity extends Activity {
 
     /** What Play does in HP2, for HP2::OpenStartMenu: "load N" or "new N" (N: the slot, 0..5). Removed for HP1. */
     private void writeStartFile() {
-        File file = new File(START_FILE);
+        File file = startFile();
         if (!isHp2()) {
             file.delete();
             return;
@@ -2325,7 +2321,7 @@ public class SetupActivity extends Activity {
             line = "new " + slot;
         }
         try {
-            new File(FlipendoActivity.GAME_DIR).mkdirs();
+            new File(AppPaths.config()).mkdirs();
             writeSmallFile(file, line);
         } catch (IOException e) {
             android.util.Log.e("flipendo", "could not write the start choice: " + e);
@@ -2367,7 +2363,7 @@ public class SetupActivity extends Activity {
 
     /** The renderer choice file of the game picked here. */
     private File rendererFile() {
-        return new File(FlipendoActivity.GAME_DIR, FlipendoActivity.rendererFile(isHp3()));
+        return AppPaths.configFile(FlipendoActivity.rendererFile(isHp3()));
     }
 
     /** A normal launch after a one-launch choice puts the renderer from before it back. A restart from inside the game
@@ -2384,7 +2380,7 @@ public class SetupActivity extends Activity {
                 continue;
             }
             String previous = prefs.getString(key, "");
-            File file = new File(FlipendoActivity.GAME_DIR, FlipendoActivity.rendererFile(hp3));
+            File file = AppPaths.configFile(FlipendoActivity.rendererFile(hp3));
             try {
                 if (previous.isEmpty()) {
                     file.delete();
@@ -2460,7 +2456,7 @@ public class SetupActivity extends Activity {
             prefs.edit().putString(key, previous != null ? previous : "").apply();
         }
         try {
-            new File(FlipendoActivity.GAME_DIR).mkdirs();
+            new File(AppPaths.config()).mkdirs();
             writeSmallFile(file, value);
         } catch (IOException e) {
             android.util.Log.e("flipendo", "could not keep the renderer choice: " + e);
@@ -2471,10 +2467,9 @@ public class SetupActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (hasStorageAccess(this)) {
-            restoreRenderer();
-        }
-        showRenderer(); // readable only once storage access is granted
+        AppPaths.refresh(); // an old game folder at the storage root counts while "All files access" is granted
+        restoreRenderer();
+        showRenderer();
         refreshSlots();
         if (isPs2()) {
             refreshPs2(); // back from the PS2 game or its preparation: Play says what comes next
@@ -2486,42 +2481,43 @@ public class SetupActivity extends Activity {
         if (started) {
             return;
         }
-        if (!hasStorageAccess(this)) {
-            if (Build.VERSION.SDK_INT >= 30) {
-                status.setText(tr("Allow \"All files access\" for Flipendo, then come back."));
-                if (!askedPermission) {
-                    askedPermission = true;
-                    try {
-                        startActivity(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                                Uri.parse("package:" + getPackageName())));
-                    } catch (RuntimeException e) {
-                        // an Android TV often has no per-app page: the general list, and if even that is missing, the way to grant it by hand
-                        try {
-                            startActivity(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));
-                        } catch (RuntimeException e2) {
-                            status.setText("This device has no \"All files access\" screen. Allow it from a computer: adb shell appops set "
-                                    + getPackageName() + " MANAGE_EXTERNAL_STORAGE allow");
-                        }
-                    }
-                }
-            } else {
-                // Android 10: no "All files access" (isExternalStorageManager is Android 11; calling it crashed the app at
-                // once, POCO X3): the storage permission, with the legacy whole-storage view from the manifest
-                status.setText(tr("Allow access to the phone's storage for Flipendo: it reads the game from there."));
-                if (!askedPermission) {
-                    askedPermission = true;
-                    requestPermissions(new String[] { android.Manifest.permission.READ_EXTERNAL_STORAGE,
-                            android.Manifest.permission.WRITE_EXTERNAL_STORAGE }, REQUEST_STORAGE);
-                }
-            }
-            return;
-        }
         started = true;
         String problem = previousProblem();
         if (problem != null) {
             showProblem(problem);
         } else {
             begin();
+        }
+    }
+
+    /**
+     * Asks for the access to the phone's storage, for a game folder at its root (an old install, or a folder the player picks): the
+     * games' own folder (AppPaths.base) needs none, so this is never asked on a fresh install. The result comes back to onResume.
+     */
+    void requestStorageAccess() {
+        if (hasStorageAccess(this)) {
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 30) {
+            status.setText(tr("Allow \"All files access\" for Flipendo, then come back."));
+            try {
+                startActivity(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                        Uri.parse("package:" + getPackageName())));
+            } catch (RuntimeException e) {
+                // an Android TV often has no per-app page: the general list, and if even that is missing, the way to grant it by hand
+                try {
+                    startActivity(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));
+                } catch (RuntimeException e2) {
+                    status.setText("This device has no \"All files access\" screen. Allow it from a computer: adb shell appops set "
+                            + getPackageName() + " MANAGE_EXTERNAL_STORAGE allow");
+                }
+            }
+        } else {
+            // Android 10: no "All files access" (isExternalStorageManager is Android 11; calling it crashed the app at
+            // once, POCO X3): the storage permission, with the legacy whole-storage view from the manifest
+            status.setText(tr("Allow access to the phone's storage for Flipendo: it reads the game from there."));
+            requestPermissions(new String[] { android.Manifest.permission.READ_EXTERNAL_STORAGE,
+                    android.Manifest.permission.WRITE_EXTERNAL_STORAGE }, REQUEST_STORAGE);
         }
     }
 
@@ -2542,8 +2538,7 @@ public class SetupActivity extends Activity {
             if (hasStorageAccess(this)) {
                 onResume(); // go on as if the player had come back from the settings
             } else {
-                askedPermission = false; // ask again the next time the app comes to the front
-                status.setText(tr("Flipendo needs access to the phone's storage to read the game. Open the app again to allow it."));
+                status.setText(tr("Flipendo needs access to the phone's storage to read a game from there."));
             }
         }
     }
@@ -2569,8 +2564,9 @@ public class SetupActivity extends Activity {
                     }
                 }
                 // The two games are independent: only the chosen one's files are touched, and the other may be missing altogether.
-                // /sdcard/FlipendoHP also holds the port's own files (log, renderer choice) for both, so it has to exist.
-                new File(FlipendoActivity.GAME_DIR).mkdirs();
+                // the config folder also holds the port's own files (log, renderer choice) for all games, so it has to exist.
+                new File(AppPaths.config()).mkdirs();
+                new File(AppPaths.gameDir("hp1")).mkdirs();
                 final String chosen = chosenGame();
                 final boolean hp1 = "hp1".equals(chosen), hp2 = "hp2".equals(chosen);
                 boolean text = false;
@@ -2579,7 +2575,7 @@ public class SetupActivity extends Activity {
                     if (!text) {
                         // before a self pack puts its editions' files in: the originals the translation replaced go back first
                         try {
-                            removeTextTranslation(new File(FlipendoActivity.GAME_DIR));
+                            removeTextTranslation(new File(AppPaths.gameDir("hp1")));
                         } catch (IOException e) {
                             android.util.Log.e("flipendo", "removing the text translation failed: " + e);
                         }
@@ -2588,7 +2584,7 @@ public class SetupActivity extends Activity {
                 } else if (hp2) {
                     installHp2Data();
                 } else {
-                    installBundle(HP3_BUNDLE, new File(HP3_DIR), tr("Installing Harry Potter 3 "), tr("Installing Harry Potter 3 failed: "));
+                    installBundle(HP3_BUNDLE, new File(AppPaths.gameDir("hp3")), tr("Installing Harry Potter 3 "), tr("Installing Harry Potter 3 failed: "));
                 }
                 // the folder the player picked, else the default place (a self pack unpacks there)
                 File found = locateGame(chosen);
@@ -2633,7 +2629,7 @@ public class SetupActivity extends Activity {
                     }
                     // the mod to have: the in-game wish (the Devil's Snare prompt asks for "none" once), else the movement mod, which is on
                     // by default (the first one this APK carries or has imported; none if there is none)
-                    File modWish = new File(FlipendoActivity.GAME_DIR, MOD_WANT);
+                    File modWish = AppPaths.configFile(MOD_WANT);
                     String modWanted = readSmallFile(modWish);
                     if (modWanted == null || modWanted.isEmpty()) {
                         List<String[]> available = readMods(SetupActivity.this);
@@ -2755,9 +2751,7 @@ public class SetupActivity extends Activity {
 
     /** Which game the launcher starts: "hp1" (default), "hp2" or "hp3". Each has its own game folder (a pref and a default place). */
     static final String PREF_GAME = "game";
-    static final String HP2_DIR = "/sdcard/FlipendoHP2";
     static final String PREF_GAME_DIR_HP2 = "gameDir.hp2";
-    static final String HP3_DIR = "/sdcard/FlipendoHP3";
     static final String PREF_GAME_DIR_HP3 = "gameDir.hp3";
     // HP3's engine (flipendo-droid-2004): its activity and the intent extras it reads
     static final String HP3_ACTIVITY = "com.ut2004.android.GameActivity";
@@ -2795,7 +2789,7 @@ public class SetupActivity extends Activity {
 
     /** A game's default folder (a self pack unpacks there). */
     static String defaultDir(String game) {
-        return pick(game, FlipendoActivity.GAME_DIR, HP2_DIR, HP3_DIR);
+        return AppPaths.gameDir(game);
     }
 
     /** The file a game folder is recognised by, in its System folder. */
@@ -2962,7 +2956,7 @@ public class SetupActivity extends Activity {
                 return own;
             }
         }
-        String hp1 = readSmallFile(new File(FlipendoActivity.GAME_DIR, CHOSEN_LANG));
+        String hp1 = readSmallFile(AppPaths.configFile(CHOSEN_LANG));
         if (hp1 != null && hp1.toLowerCase(java.util.Locale.ROOT).startsWith("ru")) {
             for (String[] l : languages) {
                 if (l[0].equals("rutext")) {
@@ -3257,7 +3251,21 @@ public class SetupActivity extends Activity {
     private static final int REQUEST_PICK_HP1 = 11, REQUEST_PICK_HP2 = 12, REQUEST_PICK_HP3 = 14;
     private boolean foldersChanged; // a folder was picked or reset: the game is looked for again when the screen closes
 
+    /**
+     * A folder or file the player picks anywhere on the phone is turned into a path, which the app can only read with "All files access"
+     * (the games' own folder needs none). Asks for it first; true when the player has to come back and pick again.
+     */
+    private boolean needAccessFirst() {
+        if (hasStorageAccess(this)) {
+            return false;
+        }
+        toast(tr("To use a folder somewhere else on the phone, allow \"All files access\" first, then pick it again."));
+        requestStorageAccess();
+        return true;
+    }
+
     private void pickFolderFor(String game) {
+        if (needAccessFirst()) return;
         try {
             startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE),
                     "hp3".equals(game) ? REQUEST_PICK_HP3 : "hp2".equals(game) ? REQUEST_PICK_HP2 : REQUEST_PICK_HP1);
@@ -3271,7 +3279,7 @@ public class SetupActivity extends Activity {
     private android.view.View folderRow(final String game) {
         final String picked = getSharedPreferences("setup", MODE_PRIVATE).getString(dirKey(game), null);
         String fallback = defaultDir(game);
-        File found = hasStorageAccess(this) ? locateGame(game) : null;
+        File found = locateGame(game);
 
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.VERTICAL);
@@ -3478,7 +3486,7 @@ public class SetupActivity extends Activity {
                 .setItems(items, new android.content.DialogInterface.OnClickListener() {
                     public void onClick(android.content.DialogInterface d, int which) {
                         try {
-                            File choice = "hp2".equals(game) ? new File(gameDir, CHOSEN_LANG) : new File(FlipendoActivity.GAME_DIR, CHOSEN_LANG);
+                            File choice = "hp2".equals(game) ? new File(gameDir, CHOSEN_LANG) : AppPaths.configFile(CHOSEN_LANG);
                             writeSmallFile(choice, languages.get(which)[0]);
                             android.widget.Toast.makeText(SetupActivity.this, tr("The language goes into the game when you press Play"), android.widget.Toast.LENGTH_LONG).show();
                         } catch (IOException e) {
@@ -3854,11 +3862,12 @@ public class SetupActivity extends Activity {
 
     private final android.view.View.OnClickListener pickFolder = new android.view.View.OnClickListener() {
         public void onClick(android.view.View v) {
+            if (needAccessFirst()) return;
             try {
                 startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), REQUEST_PICK_FOLDER);
             } catch (RuntimeException e) {
                 android.widget.Toast.makeText(SetupActivity.this, tr("No folder picker on this phone: copy the game to ")
-                        + FlipendoActivity.GAME_DIR + tr(" instead"), android.widget.Toast.LENGTH_LONG).show();
+                        + AppPaths.freshGameDir("hp1") + tr(" instead"), android.widget.Toast.LENGTH_LONG).show();
             }
         }
     };
@@ -3968,13 +3977,22 @@ public class SetupActivity extends Activity {
         String game = chosenGame();
         String name = pick(game, tr("Harry Potter 1"), tr("Harry Potter 2"), tr("Harry Potter 3"));
         inProblemCard = true;
+        boolean oldFolder = AppPaths.legacyNeedsAccess(game);
         showCard(name + tr(": game data not found"),
-                tr("Copy the game folder from your PC (the one that contains System, Maps, Textures, Sounds and Music) to the phone, ")
-                        + tr("into Internal storage / ") + new File(defaultDir(game)).getName() + tr(", then tap Check again.\n\n")
+                tr("Copy the game folder from your PC (the one that contains System, Maps, Textures, Sounds and Music) to this folder on the phone, ")
+                        + tr("over a USB cable, then tap Check again:\n") + AppPaths.freshGameDir(game) + "\n\n"
+                        + (oldFolder ? tr("There is an older game folder at ") + AppPaths.legacyGameDir(game)
+                        + tr(". To use it, tap Allow access (or copy it into the folder above).") + "\n\n" : "")
                         + tr("Already copied it somewhere else? Tap Choose folder and pick it (or the folder it is in).") + "\n\n"
                         + tr("Only this game needs these files. The other games and the PS1 tab work without them."),
-                tr("Choose folder"), pickFolder, tr("Check again"), checkAgain, tr("Back"), backFromProblem);
+                oldFolder ? tr("Allow access") : tr("Choose folder"), oldFolder ? allowAccess : pickFolder, tr("Check again"), checkAgain, tr("Back"), backFromProblem);
     }
+
+    private final android.view.View.OnClickListener allowAccess = new android.view.View.OnClickListener() {
+        public void onClick(android.view.View v) {
+            requestStorageAccess();
+        }
+    };
 
     private final android.view.View.OnClickListener backFromProblem = new android.view.View.OnClickListener() {
         public void onClick(android.view.View v) {
@@ -3995,7 +4013,7 @@ public class SetupActivity extends Activity {
         showCard(tr("This isn't the game folder"),
                 tr("There is no game in ") + path + tr(" (looked for System/") + exeName(chosenGame()) + tr(" there and one or two folders deeper)") + ".\n\n"
                         + tr("Pick the folder you copied from the PC: it contains System, Maps, Textures, Sounds and Music. ")
-                        + tr("Or copy the game into Internal storage / ") + new File(defaultDir(chosenGame())).getName() + tr(" and tap Check again."),
+                        + tr("Or copy the game into ") + AppPaths.freshGameDir(chosenGame()) + tr(" and tap Check again."),
                 tr("Choose another folder"), pickFolder, tr("Check again"), checkAgain, tr("Back"), backFromProblem);
     }
 
@@ -4407,12 +4425,12 @@ public class SetupActivity extends Activity {
 
     /** The language the player chose; before any choice the self pack's installed edition, else the base one. */
     static String chosenLanguage(android.content.Context context) {
-        String chosen = readSmallFile(new File(FlipendoActivity.GAME_DIR, CHOSEN_LANG));
+        String chosen = readSmallFile(AppPaths.configFile(CHOSEN_LANG));
         if (chosen == null || chosen.isEmpty()) {
             chosen = textOfLauncher(context); // no choice yet: the game's texts follow the launcher's language, where there is a translation
         }
         if (chosen == null || chosen.isEmpty()) {
-            chosen = readSmallFile(new File(FlipendoActivity.GAME_DIR, LANG_MARKER));
+            chosen = readSmallFile(new File(AppPaths.gameDir("hp1"), LANG_MARKER));
         }
         List<String[]> languages = readLanguages(context);
         for (String[] l : languages) {
@@ -4541,7 +4559,7 @@ public class SetupActivity extends Activity {
         if (isCyrillicText(legacy ? TEXT_LANG : code)) {
             writeSmallFile(new File(gameDir, TEXT_MARKER), TEXT_LANG); // the engine draws Cyrillic glyphs (--cyrillic)
         } else {
-            new File(gameDir, TEXT_MARKER).delete(); // Latin-1 letters: bytes 0xC0 and up must not be drawn as Cyrillic
+            new File(gameDir, TEXT_MARKER).delete(); // Latin-1 letters: bytes 0xC0 and up must not be drawn as other letters
         }
     }
 
@@ -5163,7 +5181,7 @@ public class SetupActivity extends Activity {
         }
         try {
             android.util.Log.i("flipendo", "saved games: " + saves + " -> " + now);
-            SaveSets.swap(gameDir, saves, now, new File(FlipendoActivity.GAME_DIR, ".selfpack-autoload"));
+            SaveSets.swap(gameDir, saves, now, AppPaths.configFile(".selfpack-autoload"));
             writeSmallFile(saveMarker, now);
             return null;
         } catch (IOException e) {
@@ -5248,7 +5266,7 @@ public class SetupActivity extends Activity {
     /** A self pack that carries Harry Potter 2 (assets/hp2data) unpacks it into FlipendoHP2 once, when the data changes (its stamp);
      *  the player's saves are never replaced. */
     private void installHp2Data() {
-        installBundle(HP2_BUNDLE, new File(HP2_DIR), tr("Installing Harry Potter 2 "), tr("Installing Harry Potter 2 failed: "));
+        installBundle(HP2_BUNDLE, new File(AppPaths.gameDir("hp2")), tr("Installing Harry Potter 2 "), tr("Installing Harry Potter 2 failed: "));
     }
 
     /** Unpacks a game the self pack carries (assets/<bundle>, with a .stamp) into gameDir, once per stamp; the player's saves stay. */
@@ -5299,7 +5317,7 @@ public class SetupActivity extends Activity {
         if (stamp == null) {
             return; // not a self pack
         }
-        File gameDir = new File(FlipendoActivity.GAME_DIR);
+        File gameDir = new File(AppPaths.gameDir("hp1"));
         File marker = new File(gameDir, MARKER);
         try {
             List<String[]> languages = readPackLanguages(this);

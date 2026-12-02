@@ -314,14 +314,27 @@ static void CrashHandler(int sig, siginfo_t* info, void* context)
 	ResetCrashSignals();
 }
 
+// The folder of the port's own files (log, crash report, renderer choice, start level...): the app's own folder on shared storage,
+// which FlipendoActivity gives in FLIPENDO_ROOT before the engine starts (AppPaths.config on the Java side).
+static std::string FlipendoRoot()
+{
+	const char* root = getenv("FLIPENDO_ROOT");
+	return root && root[0] ? root : "/sdcard/FlipendoHP";
+}
+
+static std::string RootFile(const char* name)
+{
+	return FlipendoRoot() + "/" + name;
+}
+
 static void InstallCrashHandler()
 {
-	rename("/sdcard/FlipendoHP/crash.txt", "/sdcard/FlipendoHP/crash.prev.txt");
+	rename(RootFile("crash.txt").c_str(), RootFile("crash.prev.txt").c_str());
 	// older builds could write a crash.txt of gigabytes (the handler looped): keep its start
 	struct stat prev = {};
-	if (stat("/sdcard/FlipendoHP/crash.prev.txt", &prev) == 0 && prev.st_size > 256 * 1024)
-		(void)!truncate("/sdcard/FlipendoHP/crash.prev.txt", 256 * 1024);
-	g_crashFd = open("/sdcard/FlipendoHP/crash.txt", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+	if (stat(RootFile("crash.prev.txt").c_str(), &prev) == 0 && prev.st_size > 256 * 1024)
+		(void)!truncate(RootFile("crash.prev.txt").c_str(), 256 * 1024);
+	g_crashFd = open(RootFile("crash.txt").c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
 
 	struct sigaction action = {};
 	action.sa_sigaction = CrashHandler;
@@ -332,13 +345,12 @@ static void InstallCrashHandler()
 }
 
 // ---- The renderer --------------------------------------------------------------------------------------------
-// /sdcard/FlipendoHP/.flipendo-renderer: "vulkan" (default), "opengl" (chosen in Settings) or "opengl-auto" (Vulkan failed).
+// <FlipendoRoot>/.flipendo-renderer: "vulkan" (default), "opengl" (chosen in Settings) or "opengl-auto" (Vulkan failed).
 
-static const char* RENDERER_FILE = "/sdcard/FlipendoHP/.flipendo-renderer";
 
 static std::string ReadRendererChoice()
 {
-	std::ifstream in(RENDERER_FILE);
+	std::ifstream in(RootFile(".flipendo-renderer"));
 	std::string value;
 	if (in && std::getline(in, value))
 	{
@@ -353,7 +365,7 @@ static std::string ReadRendererChoice()
 // The run's log ends with a FATAL line from Vulkan (GameApp writes it in --autolaunch mode, the catch below otherwise)
 static bool LastFatalIsVulkan()
 {
-	std::ifstream log("/sdcard/FlipendoHP/flipendo.log");
+	std::ifstream log(RootFile("flipendo.log"));
 	std::string line, fatal;
 	while (std::getline(log, line))
 	{
@@ -368,8 +380,8 @@ static bool LastFatalIsVulkan()
 	return false;
 }
 
-// The folder with the game (System/HP.exe): /sdcard/FlipendoHP, or the first folder inside it, or inside that.
-// A game copied one level too deep (/sdcard/FlipendoHP/FlipendoHP/System/...) is a common mistake.
+// The folder with the game (System/HP.exe): the default folder, or the first folder inside it, or inside that.
+// A game copied one level too deep (FlipendoHP/FlipendoHP/System/...) is a common mistake.
 static bool HasGame(const std::string& dir)
 {
 	for (const char* exe : { "/System/HP.exe", "/system/HP.exe", "/System/Game.exe", "/system/Game.exe" })
@@ -407,8 +419,8 @@ static std::string FindGame(const std::string& dir, int depth)
 
 static std::string FindGameDir()
 {
-	std::string found = FindGame("/sdcard/FlipendoHP", 2);
-	return found.empty() ? "/sdcard/FlipendoHP" : found;
+	std::string found = FindGame(FlipendoRoot(), 2);
+	return found.empty() ? FlipendoRoot() : found;
 }
 
 // The app in the background: the sound stops with it (SDL already holds the game thread in its event pump).
@@ -474,8 +486,8 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char** 
 	int code = 1;
 	try
 	{
-		setenv("HOME", "/sdcard/FlipendoHP", 1);
-		rename("/sdcard/FlipendoHP/flipendo.log", "/sdcard/FlipendoHP/flipendo.prev.log");
+		setenv("HOME", FlipendoRoot().c_str(), 1);
+		rename(RootFile("flipendo.log").c_str(), RootFile("flipendo.prev.log").c_str());
 		InstallCrashHandler();
 		SDL_AddEventWatch(LifecycleWatch, nullptr);
 
@@ -485,9 +497,9 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char** 
 		args.push_back("--autolaunch");
 		args.push_back("--skip-splash");
 		// Default: the main menu. For development, a file with a map name starts that level instead
-		// (adb shell "echo Lev2_Inc_A > /sdcard/FlipendoHP/start_level.txt"; delete the file to get the menu back).
+		// (adb shell "echo Lev2_Inc_A > <FlipendoRoot>/start_level.txt"; delete the file to get the menu back).
 		{
-			std::ifstream startLevel("/sdcard/FlipendoHP/start_level.txt");
+			std::ifstream startLevel(RootFile("start_level.txt"));
 			std::string level;
 			if (startLevel && std::getline(startLevel, level))
 			{
@@ -498,7 +510,7 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char** 
 		}
 		// The mod switch asks to load a save once the game is back up: the slot in .selfpack-autoload, used once.
 		{
-			const char* path = "/sdcard/FlipendoHP/.selfpack-autoload";
+			const std::string path = RootFile(".selfpack-autoload");
 			std::ifstream autoload(path);
 			std::string slot;
 			if (autoload && std::getline(autoload, slot))
@@ -508,9 +520,9 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char** 
 					args.push_back("--autoload=" + slot);
 			}
 			autoload.close();
-			unlink(path);
+			unlink(path.c_str());
 		}
-		args.push_back("--logfile=/sdcard/FlipendoHP/flipendo.log");
+		args.push_back("--logfile=" + RootFile("flipendo.log"));
 		// The game folder: the one the launcher found or the player picked (SetupActivity passes it as the first argument),
 		// else the default place.
 		std::string gameDir = argc > 1 && argv[1] && argv[1][0] ? FindGame(argv[1], 0) : std::string();
@@ -535,7 +547,7 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char** 
 	catch (const std::exception& e)
 	{
 		__android_log_print(ANDROID_LOG_ERROR, "flipendo", "%s", e.what());
-		std::ofstream log("/sdcard/FlipendoHP/flipendo.log", std::ios::app);
+		std::ofstream log(RootFile("flipendo.log"), std::ios::app);
 		log << "FATAL: " << e.what() << std::endl;
 		code = 1;
 	}
@@ -543,7 +555,7 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char** 
 	// side restarts the game right away (exit code 3) instead of showing the problem card.
 	if (code != 0 && ReadRendererChoice() == "vulkan" && LastFatalIsVulkan())
 	{
-		std::ofstream choice(RENDERER_FILE);
+		std::ofstream choice(RootFile(".flipendo-renderer"));
 		choice << "opengl-auto";
 		__android_log_print(ANDROID_LOG_WARN, "flipendo", "Vulkan failed: switching to OpenGL ES");
 		code = 3;

@@ -9,16 +9,24 @@ game: nothing from it is in the APK.
 ## Install
 
 1. **Game data.** Copy the installed game folder (the one with `System/`, `Maps/`, `Textures/`, `Sounds/`, `Music/`,
-   ...) to the phone as `/sdcard/FlipendoHP/` (HP1) or `/sdcard/FlipendoHP2/` (HP2, recognised by `System/Game.exe`). With the phone connected over USB debugging:
-   `adb push "C:\Games\HP\." /sdcard/FlipendoHP/` (the US 1.0 disc version and the No-CD exe are recognised).
+   ...) to the phone, into the app's own folder `/sdcard/Android/data/io.github.flipendo.spike/files/`: `FlipendoHP/` (HP1),
+   `FlipendoHP2/` (HP2, recognised by `System/Game.exe`) or `FlipendoHP3/` (HP3). With the phone connected over USB debugging:
+   `adb push "C:\Games\HP\." /sdcard/Android/data/io.github.flipendo.spike/files/FlipendoHP/` (the US 1.0 disc version and the
+   No-CD exe are recognised). A PC also sees that folder over USB file transfer (MTP). From Android 11 on, the phone's own file
+   managers cannot open `Android/data`, and **uninstalling the app deletes these folders** (`adb install -r` and the in-app update keep them).
 2. **APK.** `adb install -r android/dist/flipendo-droid.apk`, or copy the file to the phone and open it (allow
    "install unknown apps" for the file manager). On Xiaomi, turn on *Developer options -> Install via USB* for `adb`.
-3. **Storage permission.** The first launch opens the *All files access* page: switch it on for Flipendo, then start
-   the app again. (`adb shell appops set io.github.flipendo.spike MANAGE_EXTERNAL_STORAGE allow` does the same.)
+3. **No storage permission.** A game in the app's own folder needs none. *All files access* is asked for only when a game
+   folder is at the storage root: an older install in `/sdcard/FlipendoHP` (`FlipendoHP2`, `FlipendoHP3`, `FlipendoPS1`,
+   `FlipendoPS2`) is still used while the permission is on (`AppPaths`), and **Choose folder** (any folder on the phone or an SD card)
+   asks for it when tapped. (`adb shell appops set io.github.flipendo.spike MANAGE_EXTERNAL_STORAGE allow` grants it from a PC.)
 
-The engine's UI resources (`SurrealEngine.pk3`) are inside the APK and are copied to `/sdcard/FlipendoHP/.surrealengine/`
-at launch. The game's own saves and ini files are written into `/sdcard/FlipendoHP/` too; the engine log is
-`/sdcard/FlipendoHP/flipendo.log`.
+`AppPaths` decides the folders: the app's own folder `<files>` = `/sdcard/Android/data/io.github.flipendo.spike/files/`, unless an old
+folder at the root already holds the game and the permission is on. The port's own files always live in `<files>/FlipendoHP/` (the
+"config folder": `FLIPENDO_ROOT` for the native code): the engine's UI resources (`SurrealEngine.pk3`, copied from the APK to
+`.surrealengine/` at launch), the engine log `flipendo.log`, `crash.txt`, `.flipendo-renderer`, `.flipendo-language`, `start_level.txt`.
+The game's own saves and ini files are written into the game's folder. The rest of this page says `/sdcard/FlipendoHP` for the config
+folder in places: read it as `<files>/FlipendoHP`.
 
 ## Build
 
@@ -81,10 +89,9 @@ fetches SDL3 (pinned release) once, applies `src/surreal-patches/` (including `0
 
 `android/build-apk.sh` makes `android/dist/flipendo-droid.apk` (the port only, ~8 MB: copy the game to the phone by hand,
 see Install). `android/build-apk.sh --selfpack "C:/Games/HP"` also makes `android/dist/flipendo-droid-selfpack.apk`
-(~270 MB): the same APK plus the game from that folder, unpacked into `/sdcard/FlipendoHP/` on the first launch
+(~270 MB): the same APK plus the game from that folder, unpacked into `<files>/FlipendoHP/` on the first launch
 (`SetupActivity`, with a progress bar; files that exist are never overwritten, saves and ini files are left alone, the
-SafeDisc files, uninstaller, logs and saves are not packed). Both start through `SetupActivity`, which also asks for
-*All files access*.
+SafeDisc files, uninstaller, logs and saves are not packed). Both start through `SetupActivity`.
 
 **The self pack contains the game's copyrighted data: build it for your own phone only, and never publish or share it.**
 
@@ -471,7 +478,7 @@ OpenGL ES 2.0 would be a new renderer (no integer attributes, uniform buffers, s
 ## Harry Potter 2 (0.3.0 - 0.3.2)
 
 One app, two games. The launcher (`SetupActivity`) has a **HP1 | HP2** switch; each game has its own folder
-(`/sdcard/FlipendoHP`, `/sdcard/FlipendoHP2`; preferences `gameDir`, `gameDir.hp2`), its own folder picker cards
+(`<files>/FlipendoHP`, `<files>/FlipendoHP2`; preferences `gameDir`, `gameDir.hp2`), its own folder picker cards
 (HP2 is recognised by `System/Game.exe`, `isHp2Folder`) and its own saves. Settings, logs and the FPS limit work in both.
 
 - **Saved game row (HP2):** *New game* and six slots with the level's picture (`System/Thumbnails/<map>.bmp`) and the
@@ -484,14 +491,14 @@ One app, two games. The launcher (`SetupActivity`) has a **HP1 | HP2** switch; e
 - **Debug menu:** Settings > *Debug menu* (HP2 only): go to any level, set the story state (`GSTATE000`..`GSTATE180`),
   give all spells.
 - **Caches for the light APK:** zips with a `FlipendoHP` (HP1, English) and a `FlipendoHP2` folder inside, unpacked to the
-  phone's storage root. The HP2 one is the retail install without the SafeDisc files, saves and logs, plus `harry2/`.
+  `<files>`. The HP2 one is the retail install without the SafeDisc files, saves and logs, plus `harry2/`.
 - **Self pack with HP2:** `android/build-apk.sh --selfpack "C:/Games/HP" --hp2 "<HP2 install>" --hp2-texts "<harry2 folder>"`
-  also packs HP2 (`assets/hp2data`); `installHp2Data` unpacks it into `/sdcard/FlipendoHP2` once (saves are left alone).
+  also packs HP2 (`assets/hp2data`); `installHp2Data` unpacks it into `<files>/FlipendoHP2` once (saves are left alone).
 
 ## Harry Potter 3
 
 A third game, run by a different engine (the UT2004/Unreal Engine 2.5 port, `flipendo-droid-2004`, branch `hp3`) in
-its own process (`:hp3`), started straight into its own front end: its folder (`/sdcard/FlipendoHP3`; preference
+its own process (`:hp3`), started straight into its own front end: its folder (`<files>/FlipendoHP3`; preference
 `gameDir.hp3`), recognised by `System/Core.u` (not `hppoa.exe`: the self pack strips
 Windows executables from `system/`, and `Core.u` is what the engine's own `GameActivity.hasGameTree` already uses for
 this). The engine is a git submodule at `src/hp3-engine` (`git submodule update --init` after cloning), tracking its
@@ -573,7 +580,8 @@ button charges and casts, the jump button (right mouse) cycles the three spells,
 - **Merged with Flipendo** (upstream 62e5e27, SurrealEngine 8d61ae5): texture packs, HP2 music, sound and audio fixes, the widescreen canvas shared by both
   games (`src/knowwonder/KWCanvas.cpp`), a safer mover push. Where both sides fixed the same thing, the upstream's was kept (movers that push what they stand
   on), except the sprite orientation: ours stays HP2-only (the GL renderer draws HP1's sprites right side up). On Android the texts stay 8-bit
-  (`IniFile` narrows the UTF-16 ones, `UFont::ByteText`) because the Cyrillic is drawn per byte.
+  (`IniFile` narrows the UTF-16 ones, `UFont::ByteText`) because the Cyrillic, Latvian and Georgian letters are drawn per byte
+  (`--text-encoding=`, `docs/re/engine/fonts.md`).
 - **Settings > Game folders** (start screen): the folder of each game, picked separately; the picked one wins over the default place
   (`/sdcard/FlipendoHP`, `/sdcard/FlipendoHP2`). Each game starts without the other's files and only unpacks its own self-pack data.
 - **Invert wand:** flips the up/down aim of the wand button while the spell is held.

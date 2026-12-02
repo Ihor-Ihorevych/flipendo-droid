@@ -1944,12 +1944,12 @@ index e5528115..c14d2f45 100644
 +	// the settings' Graphics fix writes the choice here: "lightmap" or "extra" (the files of the same names stay as test aids too)
 +	std::string graphicsFix;
 +	{
-+		std::ifstream choice("/sdcard/FlipendoHP/.flipendo-gltest");
++		std::ifstream choice((std::string(getenv("FLIPENDO_ROOT") ? getenv("FLIPENDO_ROOT") : "/sdcard/FlipendoHP") + "/.flipendo-gltest").c_str());
 +		std::getline(choice, graphicsFix);
 +		while (!graphicsFix.empty() && (graphicsFix.back() == 13 || graphicsFix.back() == 32))
 +			graphicsFix.pop_back();
 +	}
-+	if (graphicsFix == "lightmap" || access("/sdcard/FlipendoHP/gl_nolightmap.txt", F_OK) == 0)
++	if (graphicsFix == "lightmap" || access((std::string(getenv("FLIPENDO_ROOT") ? getenv("FLIPENDO_ROOT") : "/sdcard/FlipendoHP") + "/gl_nolightmap.txt").c_str(), F_OK) == 0)
 +	{
 +		sceneDefines.push_back("NOLIGHTMAP");
 +		sceneDefinesAlphaTest.push_back("NOLIGHTMAP");
@@ -1967,7 +1967,7 @@ index e5528115..c14d2f45 100644
 +			LogMessage("GL: the scene shader reads the lightmap as " + define + " (Graphics fix)");
 +		}
 +	}
-+	if (graphicsFix == "extra" || access("/sdcard/FlipendoHP/gl_noextra.txt", F_OK) == 0)
++	if (graphicsFix == "extra" || access((std::string(getenv("FLIPENDO_ROOT") ? getenv("FLIPENDO_ROOT") : "/sdcard/FlipendoHP") + "/gl_noextra.txt").c_str(), F_OK) == 0)
 +	{
 +		sceneDefines.push_back("NOEXTRA");
 +		sceneDefinesAlphaTest.push_back("NOEXTRA");
@@ -1997,7 +1997,7 @@ index e5528115..c14d2f45 100644
 +		// Settings > Graphics fix, "plainsamplers": no mip filtering in any scene sampler
 +		static const bool plainSamplers = []
 +		{
-+			std::ifstream file("/sdcard/FlipendoHP/.flipendo-gltest");
++			std::ifstream file((std::string(getenv("FLIPENDO_ROOT") ? getenv("FLIPENDO_ROOT") : "/sdcard/FlipendoHP") + "/.flipendo-gltest").c_str());
 +			std::string choice;
 +			std::getline(file, choice);
 +			while (!choice.empty() && (choice.back() == 13 || choice.back() == 32))
@@ -2032,7 +2032,7 @@ index e5528115..c14d2f45 100644
 +	// Settings > Graphics fix, "lmsampler": the lightmap is read with a plain bilinear sampler, no mip filtering (it has one level)
 +	{
 +		std::string choice;
-+		std::ifstream file("/sdcard/FlipendoHP/.flipendo-gltest");
++		std::ifstream file((std::string(getenv("FLIPENDO_ROOT") ? getenv("FLIPENDO_ROOT") : "/sdcard/FlipendoHP") + "/.flipendo-gltest").c_str());
 +		std::getline(file, choice);
 +		while (!choice.empty() && (choice.back() == 13 || choice.back() == 32))
 +			choice.pop_back();
@@ -2591,7 +2591,7 @@ index a7d42da7..8daef16d 100644
 +// Settings > Graphics fix: the choice is the first line of this file
 +static bool GraphicsFixIs(const char* wanted)
  {
-+	std::ifstream file("/sdcard/FlipendoHP/.flipendo-gltest");
++	std::ifstream file((std::string(getenv("FLIPENDO_ROOT") ? getenv("FLIPENDO_ROOT") : "/sdcard/FlipendoHP") + "/.flipendo-gltest").c_str());
 +	std::string choice;
 +	std::getline(file, choice);
 +	while (!choice.empty() && (choice.back() == 13 || choice.back() == 32))
@@ -2641,7 +2641,7 @@ index a7d42da7..8daef16d 100644
 +		// mutable glTexImage2D-per-level texture the desktop device makes is mipmap-incomplete on some drivers (Mali-G52 r32:
 +		// every mipmapped texture, the level's walls and floors, sampled black while single-level ones were fine).
 +		{
-+			static const bool noMips = access("/sdcard/FlipendoHP/gl_nomip.txt", F_OK) == 0 || GraphicsFixIs("nomip"); // test aid (Settings > Graphics fix): no mip chains at all
++			static const bool noMips = access((std::string(getenv("FLIPENDO_ROOT") ? getenv("FLIPENDO_ROOT") : "/sdcard/FlipendoHP") + "/gl_nomip.txt").c_str(), F_OK) == 0 || GraphicsFixIs("nomip"); // test aid (Settings > Graphics fix): no mip chains at all
 +			int possible = 1;
 +			for (int size = std::max(width, height); size > 1; size >>= 1)
 +				possible++;
@@ -3448,10 +3448,10 @@ index 0c7b3bb7..fbcf66af 100644
 -			throw std::runtime_error("VulkanDrv requires a GPU that supports bindless textures!");
 +#ifdef __ANDROID__
 +		// Testing aid: this file forces the path for GPUs without bindless textures.
-+		if (access("/sdcard/FlipendoHP/no_bindless.txt", F_OK) == 0)
++		if (access((std::string(getenv("FLIPENDO_ROOT") ? getenv("FLIPENDO_ROOT") : "/sdcard/FlipendoHP") + "/no_bindless.txt").c_str(), F_OK) == 0)
 +			supportsBindless = false;
 +		// Testing aid: this file makes Vulkan fail like Qualcomm's driver does, to try the switch to OpenGL ES.
-+		if (access("/sdcard/FlipendoHP/fail_vulkan.txt", F_OK) == 0)
++		if (access((std::string(getenv("FLIPENDO_ROOT") ? getenv("FLIPENDO_ROOT") : "/sdcard/FlipendoHP") + "/fail_vulkan.txt").c_str(), F_OK) == 0)
 +			throw std::runtime_error("Could not create graphics pipeline (fail_vulkan.txt): vkResult -13");
 +#endif
 +		// Without descriptor indexing (older Mali): textures are bound four at a time per draw instead.

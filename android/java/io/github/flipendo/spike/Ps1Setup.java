@@ -10,8 +10,17 @@ import java.util.Locale;
 public final class Ps1Setup {
     private Ps1Setup() {}
 
-    /** Where the PS1 games keep their files (discs the player copies there, memory cards, states). */
-    public static final String ROOT = "/sdcard/FlipendoPS1";
+    /** Where the PS1 games keep their files (discs the player copies there, memory cards, states): AppPaths sets it (the app's own folder). */
+    private static volatile String root = "/sdcard/FlipendoPS1";
+
+    public static String root() {
+        return root;
+    }
+
+    static void setRoot(String path) {
+        root = path;
+    }
+
     static final long BIOS_SIZE = 512 * 1024;
 
     // the launcher's preferences ("setup"), per game where it says so
@@ -27,7 +36,7 @@ public final class Ps1Setup {
 
     /** The folder a game's disc is looked for in when the player picked nothing: /sdcard/FlipendoPS1/HP1 or HP2. */
     public static File defaultDir(String game) {
-        return new File(ROOT, "hp2".equals(game) ? "HP2" : "HP1");
+        return new File(root, "hp2".equals(game) ? "HP2" : "HP1");
     }
 
     /** True for a file name the emulator side can use as, or turn into, a disc image. */

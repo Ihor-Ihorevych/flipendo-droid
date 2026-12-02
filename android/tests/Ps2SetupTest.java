@@ -151,6 +151,10 @@ public final class Ps2SetupTest {
 
         check(Ps2Setup.clampScale(5) == 25 && Ps2Setup.clampScale(300) == 100 && Ps2Setup.clampScale(60) == 60, "scaleIsClamped");
         check(Ps2Setup.defaultDir("hp2").getPath().replace('\\', '/').endsWith("FlipendoPS2/HP2"), "defaultFolder");
+        String oldRoot = Ps2Setup.root();
+        Ps2Setup.setRoot("/data/app/files/FlipendoPS2");
+        check(Ps2Setup.defaultDir("hp2").getPath().replace('\\', '/').equals("/data/app/files/FlipendoPS2/HP2"), "rootCanMove");
+        Ps2Setup.setRoot(oldRoot);
 
         if (failures > 0) {
             System.out.println(failures + " FAILED");

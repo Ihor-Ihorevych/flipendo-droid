@@ -1,4 +1,5 @@
 #include "Precomp.h"
+#include <cstdlib>
 #include "HP2.h"
 #include "Engine.h"
 #include "VM/ScriptCall.h"
@@ -124,11 +125,11 @@ namespace HP2
 		// The debug menu (FlipendoActivity.openHp2Debug): "level <map>", "state GSTATE020", "spells"
 		std::vector<std::string> commands = AndroidTakeDebugCommands();
 		{
-			// development: the same commands from a file (adb push hp2_debug.txt /sdcard/FlipendoHP/), one per line, taken once
+			// development: the same commands from a file (adb push hp2_debug.txt to the app's own folder, FLIPENDO_ROOT), one per line, taken once
 			static int fileTicks = 0;
 			if (++fileTicks % 30 == 0)
 			{
-				const char* path = "/sdcard/FlipendoHP/hp2_debug.txt";
+				const std::string path = std::string(getenv("FLIPENDO_ROOT") ? getenv("FLIPENDO_ROOT") : "/sdcard/FlipendoHP") + "/hp2_debug.txt";
 				std::ifstream file(path);
 				std::string line;
 				bool any = false;
@@ -142,7 +143,7 @@ namespace HP2
 				}
 				file.close();
 				if (any)
-					std::remove(path);
+					std::remove(path.c_str());
 			}
 		}
 		for (const std::string& command : commands)

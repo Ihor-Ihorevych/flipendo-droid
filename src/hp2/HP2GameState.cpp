@@ -16,6 +16,7 @@
 #include "Packages/Engine/Actors/Info/ULevelInfo.h"
 #include "Packages/Engine/UConsole.h"
 #include <algorithm>
+#include <cstdlib>
 #include <cctype>
 #include <fstream>
 
@@ -149,13 +150,13 @@ namespace HP2
 		}
 
 #if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
-		// The launcher's choice (SetupActivity writes /sdcard/FlipendoHP/hp2_start.txt: "new 2" or "load 2", the save slot 0..5; the
+		// The launcher's choice (SetupActivity writes hp2_start.txt in the app's own folder, FLIPENDO_ROOT: "new 2" or "load 2", the save slot 0..5; the
 		// browser page writes /hp2_start.txt): a saved game is loaded, a new game starts in PrivetDr, in that slot. Without the file the
 		// main menu opens (its FEBook has no main page in this port: the launcher or the page is HP2's front end).
 #ifdef __EMSCRIPTEN__
-		const char* startFile = "/hp2_start.txt";
+		const std::string startFile = "/hp2_start.txt";
 #else
-		const char* startFile = "/sdcard/FlipendoHP/hp2_start.txt";
+		const std::string startFile = std::string(getenv("FLIPENDO_ROOT") ? getenv("FLIPENDO_ROOT") : "/sdcard/FlipendoHP") + "/hp2_start.txt"; // FLIPENDO_ROOT: the app's own folder (FlipendoActivity)
 #endif
 		{
 			std::ifstream file(startFile);

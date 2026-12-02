@@ -15,8 +15,16 @@ import java.util.Locale;
 public final class Ps2Setup {
     private Ps2Setup() {}
 
-    /** Where the PS2 games keep their files: the disc the player copies there, memory cards, saves. */
-    public static final String ROOT = "/sdcard/FlipendoPS2";
+    /** Where the PS2 games keep their files: the disc the player copies there, memory cards, saves. AppPaths sets it (the app's own folder). */
+    private static volatile String root = "/sdcard/FlipendoPS2";
+
+    public static String root() {
+        return root;
+    }
+
+    static void setRoot(String path) {
+        root = path;
+    }
 
     // the launcher's preferences ("setup")
     static final String PREF_GAME = "ps2.game";        // "hp2" (the only game so far)
@@ -29,7 +37,7 @@ public final class Ps2Setup {
 
     /** The folder a game's disc is looked for in when the player picked nothing: /sdcard/FlipendoPS2/HP2. */
     public static File defaultDir(String game) {
-        return new File(ROOT, game.toUpperCase(Locale.ROOT));
+        return new File(root, game.toUpperCase(Locale.ROOT));
     }
 
     /** True for a file name the runner opens as a disc image. */

@@ -45,7 +45,7 @@ VOICES=()    # "code=Sounds folder": a dubbing for --selfpack, an edition that i
 HP3DIR=""    # --hp3: an HP3 install (system/Core.u) that goes into the self pack too (assets/hp3data)
 PS1_HP1=""   # --ps1-hp1: the PS1 Harry Potter 1 disc image (a CHD: chdman createcd) that goes into the self pack (assets/ps1data/hp1)
 PS1_HP2=""   # --ps1-hp2: the same for PS1 Harry Potter 2
-HP3CACHEZIP="" # --hp3-cache-zip: also write HP3's data (as staged for the self pack, Movies included) as a zip with a FlipendoHP3 folder, to unpack into the phone's storage root for a light APK
+HP3CACHEZIP="" # --hp3-cache-zip: also write HP3's data (as staged for the self pack, Movies included) as a zip with a FlipendoHP3 folder, to unpack into Android/data/io.github.flipendo.spike/files/ on the phone for a light APK
 HP3ENG=""    # --hp3-eng: the English retail HP3 install, added to the base one as a second language (voices, texts, localised art)
 HP3_ENGINE="$ROOT/src/hp3-engine" # --hp3-engine: the engine repository (flipendo-droid-2004, branch hp3; the submodule by default, or any other checkout)
 HP3_HEADERS="$(cd "$ROOT/.." && pwd)/hp3-headers"        # --hp3-headers: HP3's generated EngineClasses.h (never in git)
@@ -393,7 +393,7 @@ if [ ${#MODS[@]} -gt 0 ]; then
 	done
 fi
 
-# 5. the plain APK: the game is copied to /sdcard/FlipendoHP/ by hand
+# 5. the plain APK: the game is copied by hand to Android/data/io.github.flipendo.spike/files/FlipendoHP/ (AppPaths)
 package android/dist/flipendo-droid.apk
 
 # 6. the self pack: the same APK plus the game, unpacked on first launch (SetupActivity)
@@ -638,5 +638,4 @@ done
 
 if [ "$INSTALL" = 1 ]; then
 	"$ADB" install -r android/dist/flipendo-droid.apk
-	"$ADB" shell appops set io.github.flipendo.spike MANAGE_EXTERNAL_STORAGE allow || true
 fi

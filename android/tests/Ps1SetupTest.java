@@ -85,6 +85,12 @@ public final class Ps1SetupTest {
         check(Ps1Setup.defaultDir("hp2").getPath().replace('\\', '/').equals("/sdcard/FlipendoPS1/HP2"), "defaultFolderHp2");
         check(Ps1Setup.defaultDir("anything").getPath().replace('\\', '/').equals("/sdcard/FlipendoPS1/HP1"), "unknownGameIsHp1");
 
+        // AppPaths points the root at the app's own folder
+        String oldRoot = Ps1Setup.root();
+        Ps1Setup.setRoot("/data/app/files/FlipendoPS1");
+        check(Ps1Setup.defaultDir("hp2").getPath().replace('\\', '/').equals("/data/app/files/FlipendoPS1/HP2"), "rootCanMove");
+        Ps1Setup.setRoot(oldRoot);
+
         // a BIOS file must be 512 KB
         File bios = new File(dir(), "bios.bin");
         Files.write(bios.toPath(), new byte[512 * 1024]);

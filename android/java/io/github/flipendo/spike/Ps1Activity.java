@@ -34,8 +34,6 @@ public class Ps1Activity extends SDLActivity {
     /** The core's GPU renderer: "opengl" (default, OpenGL ES, scalable) or "software" (any phone, native resolution). */
     public static final String EXTRA_RENDERER = "ps1.renderer";
 
-    /** Memory cards and states: /sdcard/FlipendoPS1/&lt;game&gt;/saves (the launcher's storage permission covers it). */
-    public static final String ROOT = Ps1Setup.ROOT;
     static final String BUNDLED_BIOS = "openbios.bin";
     static final long BIOS_SIZE = Ps1Setup.BIOS_SIZE;
 
