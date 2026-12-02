@@ -30,7 +30,7 @@ namespace HP1
 	bool ModsPlayerTick(UPlayerPawn* player);
 	// Android touch build (src/hp1/HP1Touch.cpp), called from TickMods: Auto Jump on, Options page Controls hidden.
 	void TickTouchDefaults();
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
 	// Spell lessons by touch: the wand follows the finger in the Draw state.
 	void TickLessonTouch();
 	// The SAVE button: saves in the player's slot (HPConsole.doLevelSave) and says so.

@@ -823,3 +823,23 @@ index f850ab7..cbc8b1f 100644
  	SetAndroidGLAttributes();
  	m_GLContext = SDL_GL_CreateContext(Handle.window);
  	if (!m_GLContext)
+
+diff --git a/SurrealWidgets/src/window/sdl3/sdl3_display_window.h b/SurrealWidgets/src/window/sdl3/sdl3_display_window.h
+index 795e75e..13470a1 100644
+--- a/SurrealWidgets/src/window/sdl3/sdl3_display_window.h
++++ b/SurrealWidgets/src/window/sdl3/sdl3_display_window.h
+@@ -88,8 +88,14 @@ public:
+ 	template<typename T>
+ 	Point GetMousePos(const T& event)
+ 	{
++#ifdef __EMSCRIPTEN__
++		// SDL's mouse position is in the window's points; Engine::OnWindowMouseMove multiplies by the display scale to get pixels, which in the
++		// browser is exactly the pixel density: dividing here first put every click at 1/density of its place (a phone: density 2-3).
++		return Point(event.x, event.y);
++#else
+ 		double uiscale = GetDpiScale();
+ 		return Point(event.x / uiscale, event.y / uiscale);
++#endif
+ 	}
+ 
+ 	static void ProcessEvents();

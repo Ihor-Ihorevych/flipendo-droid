@@ -17,7 +17,7 @@ Prisoner of Azkaban; the page takes the light of the selected one), and Play, Ch
   picker): the zip's table of contents is read from its end and each file is read and inflated (the browser's `DecompressionStream`) only as it
   is written into the engine's in-memory filesystem, so a 300 MB zip is never held whole; stored and deflated entries, zip64, a wrapper folder
   inside the zip are handled. The page tells the game from the contents (`System/Game.exe` is the Chamber of Secrets, `System/HP.exe` the
-  Philosopher's Stone) and takes the parent of a game folder too. Nothing is uploaded. `Support`, `Help` and `Save` folders are skipped. The engines look for `System/HP.exe`, `System/Game.exe`, `Maps` and the other folders by exact name (the in-memory file system is case sensitive) while installs come in any case, so the page writes those well-known names the way the engines spell them (`canonicalPath` in `web/index.html`); a fully lowercase install of each game was tried. Files the engines never read are left out so they do not use up memory: nested zips, APKs, `.7z`/`.rar`, batch files, logs, and anything in a hidden (dot) folder (a 1.9 GB zip of an HP1 folder that also held a texture pack and APKs loads 389 MB). A zip entry this page cannot read (password, Deflate64/LZMA) only fails if the game needs that file, and the message names it. When a folder is not recognised, the message lists what the top of the file list holds.
+  Philosopher's Stone); the Prisoner of Azkaban by its script packages (`System/Core.u`, `Engine.u`, `HGame.u`) together with its `Animations`/`StaticMeshes` folders and takes the parent of a game folder too. Nothing is uploaded. `Support`, `Help` and `Save` folders are skipped. The engines look for `System/HP.exe`, `System/Game.exe`, `Maps` and the other folders by exact name (the in-memory file system is case sensitive) while installs come in any case, so the page writes those well-known names the way the engines spell them (`canonicalPath` in `web/index.html`); a fully lowercase install of each game was tried. Files the engines never read are left out so they do not use up memory: nested zips, APKs, `.7z`/`.rar`, batch files, logs, and anything in a hidden (dot) folder (a 1.9 GB zip of an HP1 folder that also held a texture pack and APKs loads 389 MB). A zip entry this page cannot read (password, Deflate64/LZMA) only fails if the game needs that file, and the message names it. When a folder is not recognised, the message lists what the top of the file list holds.
 - **Games:** the Chamber of Secrets plays (new game, cutscenes, in-game menu); the Philosopher's Stone plays too (title menu, slot page, the storybook
   intro were seen, the first click on the title screen only wakes the menu: HP1 switches the window from 640x480 to 800x600 on the first input);
   the Prisoner of Azkaban plays too, on its own Rust engine (r3paro, a separate repository; see below): menus, new game, the intro, walking the
@@ -26,12 +26,31 @@ Prisoner of Azkaban; the page takes the light of the selected one), and Play, Ch
   folder without a picker (`?autoplay=1&game=hp2` starts it at once; `?noreload=1` keeps the page and `/game/flipendo.log` after an exit).
 - **In the game:** F9 or the gear opens the options (idling the game meanwhile); Back to launcher reloads the page. The game's own Exit, a
   failure or an engine abort also reload it, with a message. The canvas fits the window at 4:3.
-- **Touch controls (phones):** shown when the main pointer is coarse (Options > Touch controls: automatic, always, off) and only while the game wants
-  the mouse locked, i.e. in play; in a menu a tap is a click (SDL turns touches into mouse events). A floating stick on the left sends W A S D, a drag
-  on the right turns the view (`flipendo_raw_mouse`), buttons: Cast (left mouse), Jump (right mouse), Use (E), Potion (Q), Menu (Esc), Map (Tab), Skip
-  (Enter). The page goes full screen and landscape from the Play tap, and asks to turn the phone in portrait. Tested with Edge's touch emulation
-  (taps, holds, swipes reach the engine as keys, the mouse button and look movement); not yet on a real phone, which also needs a browser with wasm64
-  (Chrome 133+ on Android) and enough memory for the game folder.
+- **Touch controls (phones):** the Android app's overlay, ported (`FlipendoActivity.Overlay`; the page's `touch` controller in `web/index.html`). Shown when the main pointer is
+  coarse (or touch with no mouse; Options > Touch controls: automatic, always, off), over the game, in every state: in a menu only the toolbar (⚙ Menu) shows and the
+  finger is the mouse (SDL turns touches into mouse events); in a cutscene the toolbar with SKIP; in play the whole set. Layout: the same formulas as Android
+  (`u = min(width, height)`, margin 0.05u, toolbar of ⚙ / Save-or-Skip / Menu at the top right, CAST bottom right with JUMP beside it, safe areas through `env()`).
+  - Buttons: CAST (left mouse, held; also the wand stick: the finger's offset from where CAST was touched turns the camera, 24 counts per 16 ms at full tilt, dead zone 0.12,
+    HP2 flipped, off the broom CAST holds the button, on it nothing), JUMP (right mouse, held; on a broom a toggle; HP3 creature: also Enter), MENU (Esc), ⚙ (this page's
+    Options), SAVE (HP1/HP2: the game's save call, `flipendo_request_save`; HP3: C, the character switch), SKIP (**Space in HP1/HP2, Enter in HP3**: only in a
+    cutscene, in SAVE's place), EXIT (Enter, HP3 while steering a creature), TALK (E, HP3 next to the Quidditch captain), CARPE (HP3 while Ron: `cheat spellswitch`).
+  - Movement: a floating stick on the left half, digital 8-way (dead zone 0.04u, starts after 0.03u of travel), W A S D (HP3: the arrow keys while it flies); or arrow
+    buttons (Options > Touch movement). Look: a drag on the right half, 1.5 x camera sensitivity per physical pixel. A tap on the game is a quick cast (80 ms later, held
+    120 ms); in HP2 a two-finger tap drinks the potion (Q). In HP1's spell lessons a finger draws the symbol (`flipendo_set_touch`: the engine puts the wand under it; bigger
+    template and gentle scoring while touch is on, `flipendo_set_touch_play`).
+  - What the engines tell the page (Android: JNI getters): `flipendo_state()` polled every 150 ms: C++ (`web/touch_state.cpp`, set by `HP1::TickLessonTouch`, `HP2::TickTouch`)
+    bits cutscene, lesson drawing, broom, vendor offer; Rust (`hp3app::web_state`) bits menu, cutscene, creature, flying, Buckbeak, broom (a Quidditch match), captain near,
+    Ron, Carpe selected; `flipendo_command` runs a game command (Carpe). The page's pointer lock flag still says "menu or play".
+  - Menus: the finger is the mouse, as on Android: the page moves the cursor to the finger, presses 60 ms later and lets go 40-140 ms after the lift (the games read the
+    cursor once a frame; a tap that moves and presses at once is missed by HP1's menus).
+  - Three bugs behind "touch does nothing in HP1": (1) the games' ini says `StartupFullscreen=True`: SDL then resizes the canvas to the whole screen, which on a phone left the
+    picture squeezed and the taps off; the page now writes `StartupFullscreen=False` at start (the browser's own fullscreen is separate and still used); (2) the canvas box
+    is sized from the engine's own picture shape (`fitCanvas`), not a fixed 4:3; (3) `SDL3DisplayWindow::GetMousePos` divided SDL's mouse position by the display scale, which
+    the engine then multiplies by the same scale: on a screen with pixel density 2 or 3 every click landed at 1/density of its place (web/engine-web.patch).
+  - Options (Options panel): touch movement (stick / arrows), camera and wand sensitivity, invert the wand stick, no cutscene skip button.
+  - Not ported: the layout editor (moving and scaling the groups), the on-overlay settings card, the gamepad, holding MENU for logs.
+  - Tested with Chrome's touch emulation (HP2 and HP3: Skip, stick, Cast, Jump, tap-to-cast, look) and Firefox 161 with touch input (Skip, Jump, look); not on a real phone
+    and not the HP1 lessons, broom or vendor offers.
 - **Hosting:** `web/package.sh` assembles a static site (`dist-web/`: the page, `flipendo.js`/`.wasm`, resources, one font; no game data). The build
   has no threads and needs no special response headers, so any static host works. `.github/workflows/web.yml` builds it and publishes it to GitHub
   Pages on a pushed `web-*` tag or a manual run (set Settings > Pages > Source to GitHub Actions once); `dist-web/_headers` serves Cloudflare Pages
@@ -47,9 +66,17 @@ Prisoner of Azkaban; the page takes the light of the selected one), and Play, Ch
     slider calls the exported `flipendo_set_fps_limit`, the game's environment variables come from `/hp3.env` (the page writes it; `?env=A=1,B=2` adds some);
   - no system fonts: the page gives the engine Noto Sans (`/fonts/NotoSans-Regular.ttf`) for the Cyrillic and other native-font languages;
   - memory: the game folder (about 800 MB) lives in the engine's in-memory filesystem next to a 768 MB wasm heap, so it wants a computer with a few GB free; a phone
-    will probably not manage. Settings (the in-game ones too) and saves are lost with the tab.
+    will probably not manage. Saves and settings are kept like the other games' (below).
   - the build links through `apps/hp3-web/emcc-link` (it skips the Android cdylib, which cannot link here) and `.cargo/config.toml` holds the link flags.
-- Not done: the Text/Sound pack choice of the Android launcher, saves that survive a reload, HP3 on phones (memory), HP3 Quidditch and later levels untested here.
+- **Saves:** the engines write saves, settings and caches into their in-memory game folder. After the game files are loaded the page records the folder; every 5 seconds
+  and when the page is hidden it copies whatever is new or changed (not logs) to IndexedDB (`flipendo-saves`, one entry per file under `<game>/<path>`), and at the next
+  start puts those files back over the game's own (`saveSync`, `restoreSaves`, `persistSaves`). Tested: a file written in one visit is back in the next. Saves live in
+  this browser only; clearing the site's data or a private window loses them.
+- **Browsers:** the C++ games need 64-bit WebAssembly memory and all three need JSPI, so the page checks (`browserProblem`) before it loads anything. Chrome/Edge 137+ and
+  Firefox 139+ (tried: 161) have both. Safari, and so every browser on an iPhone or iPad, lacks them as far as I know: the zip picker works there (Files app), but the page says
+  the games cannot run instead of failing late; `?force=1` skips the check. A phone also needs memory: a game folder is written into memory file by file and a failure
+  names the file and how much was loaded.
+- Not done: the Text/Sound pack choice of the Android launcher, HP3 on phones (memory), real-phone testing.
 
 ## Build and run
 
