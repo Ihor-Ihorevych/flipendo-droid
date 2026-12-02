@@ -17,6 +17,21 @@ public class GameActivity extends FlipendoActivity {
     /** How many quick saves the engine has written; the activity shows the toast when it changes. */
     static native int nativeSavedCount();
 
+    /** The latest thing the player should feel (hp3_world::haptics: sequence << 20 | kind << 16 | strength in thousandths). */
+    static native int nativeHapticEvent();
+
+    private int hapticSeen;
+    private final Runnable hapticPoll = new Runnable() {
+        @Override public void run() {
+            int now = nativeHapticEvent();
+            if ((now >>> 20) != (hapticSeen >>> 20)) {
+                hapticSeen = now;
+                haptic((now >> 16) & 0xF, now & 0xFFFF);
+            }
+            getWindow().getDecorView().postDelayed(this, 40);
+        }
+    };
+
     private int saved;
     private final Runnable savePoll = new Runnable() {
         @Override public void run() {
@@ -42,6 +57,8 @@ public class GameActivity extends FlipendoActivity {
         super.onCreate(savedInstanceState);
         saved = nativeSavedCount();
         getWindow().getDecorView().postDelayed(savePoll, 300);
+        hapticSeen = nativeHapticEvent();
+        getWindow().getDecorView().postDelayed(hapticPoll, 40);
     }
 
     @Override

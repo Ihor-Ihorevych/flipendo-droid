@@ -200,6 +200,7 @@ namespace HP1
 		if (!engine->console)
 			return;
 		InitCyrillic(); // --text-encoding / --cyrillic: the translated letters the fonts lack (once; desktop and Android)
+		KW::TickHaptics(); // vibration on a hit (Android)
 		if (engine->LaunchInfo.IsHarryPotter2())
 		{
 			HP2::TickFireCrabFix(); // a fix the game needs, not a mod: also with --vanilla

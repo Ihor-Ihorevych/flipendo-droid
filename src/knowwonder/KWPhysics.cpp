@@ -426,6 +426,8 @@ namespace KW
 			}
 		}
 
+		if (IsPlayerPawn(actor))
+			HapticLanded(-actor->Velocity().z); // a hard landing is felt (vibration on Android)
 		CallEvent(actor, EventName::Landed, { ExpressionValue::VectorValue(hitNormal) });
 		if (actor->bDeleteMe())
 			return;

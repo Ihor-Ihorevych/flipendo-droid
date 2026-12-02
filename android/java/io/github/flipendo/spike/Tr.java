@@ -398,6 +398,8 @@ final class Tr {
         { "Could not keep the pack in the app's files", "Не удалось сохранить набор в файлах приложения", "Не вдалося зберегти набір у файлах застосунку", "Не ўдалося захаваць набор у файлах праграмы" },
         { "No sound files of the game in this folder: choose the Sounds folder (AllDialog.uax and the others)", "В этой папке нет звуков игры: выберите папку Sounds (AllDialog.uax и другие)", "У цій теці немає звуків гри: виберіть теку Sounds (AllDialog.uax та інші)", "У гэтай папцы няма гукаў гульні: выберыце папку Sounds (AllDialog.uax і іншыя)" },
         { "No text files of the game in this folder: choose the folder with HpMenu, HpDialog... in the game's language", "В этой папке нет текстов игры: выберите папку с HpMenu, HpDialog... на нужном языке", "У цій теці немає текстів гри: виберіть теку з HpMenu, HpDialog... потрібною мовою", "У гэтай папцы няма тэкстаў гульні: выберыце папку з HpMenu, HpDialog... на патрэбнай мове" },
+        { "Vibration", "Вибрация", "Вібрація", "Вібрацыя" },
+        { "Hits and hard landings", "При ударах и жёстких приземлениях", "Під час ударів і жорстких приземлень", "Пры ўдарах і жорсткіх прызямленнях" },
     };
 
     /** Georgian and Latvian: { English, Georgian, Latvian }. */
@@ -671,6 +673,8 @@ final class Tr {
         { "Could not keep the pack in the app's files", "ნაკრების შენახვა აპლიკაციის ფაილებში ვერ მოხერხდა", "Neizdevās saglabāt komplektu lietotnes failos" },
         { "No sound files of the game in this folder: choose the Sounds folder (AllDialog.uax and the others)", "ამ საქაღალდეში თამაშის ხმოვანი ფაილები არ არის: აირჩიეთ Sounds საქაღალდე (AllDialog.uax და სხვა)", "Šajā mapē nav spēles skaņas failu: izvēlieties mapi Sounds (AllDialog.uax un citi)" },
         { "No text files of the game in this folder: choose the folder with HpMenu, HpDialog... in the game's language", "ამ საქაღალდეში თამაშის ტექსტები არ არის: აირჩიეთ საქაღალდე HpMenu, HpDialog... სასურველ ენაზე", "Šajā mapē nav spēles tekstu: izvēlieties mapi ar HpMenu, HpDialog... vajadzīgajā valodā" },
+        { "Vibration", "ვიბრაცია", "Vibrācija" },
+        { "Hits and hard landings", "დარტყმისას და ძლიერი დაშვებისას", "Trāpījumos un cietās nolaišanās reizēs" },
     };
 
     /** German and Spanish: { English, German, Spanish }. */
@@ -970,6 +974,8 @@ final class Tr {
         { "Could not keep the pack in the app's files", "Paket konnte nicht in den App-Dateien gespeichert werden", "No se pudo guardar el paquete en los archivos de la app" },
         { "No sound files of the game in this folder: choose the Sounds folder (AllDialog.uax and the others)", "Keine Spiel-Sounds in diesem Ordner: wähle den Ordner Sounds (AllDialog.uax und weitere)", "No hay sonidos del juego en esta carpeta: elige la carpeta Sounds (AllDialog.uax y otros)" },
         { "No text files of the game in this folder: choose the folder with HpMenu, HpDialog... in the game's language", "Keine Spieltexte in diesem Ordner: wähle den Ordner mit HpMenu, HpDialog... in der gewünschten Sprache", "No hay textos del juego en esta carpeta: elige la carpeta con HpMenu, HpDialog... en el idioma deseado" },
+        { "Vibration", "Vibration", "Vibración" },
+        { "Hits and hard landings", "Bei Treffern und harten Landungen", "Con los golpes y los aterrizajes fuertes" },
     };
 
     /** Brazilian and European Portuguese: { English, pt-BR, pt-PT }. */
@@ -1270,6 +1276,8 @@ final class Tr {
         { "Could not keep the pack in the app's files", "Não foi possível manter o pacote nos arquivos do app", "Não foi possível manter o pacote nos ficheiros da aplicação" },
         { "No sound files of the game in this folder: choose the Sounds folder (AllDialog.uax and the others)", "Nenhum arquivo de som do jogo nesta pasta: escolha a pasta Sounds (AllDialog.uax e os outros)", "Nenhum ficheiro de som do jogo nesta pasta: escolha a pasta Sounds (AllDialog.uax e os outros)" },
         { "No text files of the game in this folder: choose the folder with HpMenu, HpDialog... in the game's language", "Nenhum arquivo de texto do jogo nesta pasta: escolha a pasta com HpMenu, HpDialog... no idioma do jogo", "Nenhum ficheiro de texto do jogo nesta pasta: escolha a pasta com HpMenu, HpDialog... no idioma do jogo" },
+        { "Vibration", "Vibração", "Vibração" },
+        { "Hits and hard landings", "Em golpes e quedas fortes", "Em golpes e quedas fortes" },
     };
 
     /** Slovenian: { English, Slovenian }. */
@@ -1570,5 +1578,7 @@ final class Tr {
         { "Could not keep the pack in the app's files", "Paketa ni bilo mogoče obdržati v datotekah aplikacije" },
         { "No sound files of the game in this folder: choose the Sounds folder (AllDialog.uax and the others)", "V tej mapi ni zvočnih datotek igre: izberi mapo Sounds (AllDialog.uax in druge)" },
         { "No text files of the game in this folder: choose the folder with HpMenu, HpDialog... in the game's language", "V tej mapi ni besedilnih datotek igre: izberi mapo s HpMenu, HpDialog... v jeziku igre" },
+        { "Vibration", "Vibriranje" },
+        { "Hits and hard landings", "Ob zadetkih in trdih pristankih" },
     };
 }

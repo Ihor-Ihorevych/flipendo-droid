@@ -118,6 +118,14 @@ namespace KW
 	// (src/knowwonder/KWSave.cpp) and HP2's front end art.
 	bool ReadBMP(const Array<uint8_t>& file, int& width, int& height, Array<uint8_t>& bgra);
 
+	// What the player should feel (src/knowwonder/KWHaptics.cpp): vibration of the phone or a gamepad on Android, nothing elsewhere.
+	// strength is 0 to 1; HapticLanded takes the downward speed (units per second) of the player's landing; TickHaptics, once a tick,
+	// turns a loss of Harry's health into a Damage.
+	enum class HapticKind { Damage = 1, Landed = 2 };
+	void Haptic(HapticKind kind, float strength);
+	void HapticLanded(float fallSpeed);
+	void TickHaptics();
+
 	// The single-byte encodings of the translated texts (src/knowwonder/KWTextEncoding.cpp, docs/translation.md): HP1's and HP2's
 	// fonts only have Windows-1252 glyphs, the bytes of the other encodings are drawn from a TrueType font (src/hp1/HP1Cyrillic.cpp).
 	enum class TextEncoding { Cp1251, Cp1257, Georgian, Cp1250 };

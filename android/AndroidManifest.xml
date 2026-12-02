@@ -7,6 +7,8 @@
     <!-- the updater: looks for a newer release on GitHub, downloads its APK and asks the system to install it -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
+    <!-- vibration on a hit and on a hard landing (Settings > Vibration) -->
+    <uses-permission android:name="android.permission.VIBRATE"/>
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <!-- Android 10 has no "All files access": the old storage permission with the legacy (whole-storage) view -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="29"/>

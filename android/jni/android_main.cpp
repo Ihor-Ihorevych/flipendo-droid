@@ -464,6 +464,24 @@ static void NotifyGameStopped(int code)
 	env->DeleteLocalRef(activity);
 }
 
+// Makes the phone or the gamepad vibrate (FlipendoActivity.haptic): KW::Haptic, on the game thread. kind 1 a hit, 2 a hard landing;
+// the strength is in thousandths.
+void AndroidHaptic(int kind, int strengthThousandths)
+{
+	JNIEnv* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+	jobject activity = static_cast<jobject>(SDL_GetAndroidActivity());
+	if (!env || !activity)
+		return;
+	jclass cls = env->GetObjectClass(activity);
+	jmethodID method = env->GetMethodID(cls, "haptic", "(II)V");
+	if (method)
+		env->CallVoidMethod(activity, method, (jint)kind, (jint)strengthThousandths);
+	if (env->ExceptionCheck())
+		env->ExceptionClear();
+	env->DeleteLocalRef(cls);
+	env->DeleteLocalRef(activity);
+}
+
 // Tells the player the save is done (a toast): called on the game thread by HP1::TickSaveRequest.
 void AndroidNotifySaved(int slot)
 {

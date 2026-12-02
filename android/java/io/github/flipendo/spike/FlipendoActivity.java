@@ -123,6 +123,8 @@ public class FlipendoActivity extends SDLActivity {
     static final float[] CAMERA_SENS_STEPS = { 0.25f, 0.5f, 0.75f, 1f, 1.5f, 2f, 3f };
     /** Settings > Controls: no cutscene skip (SKIP button, Y held on a pad) and no save button / pad save: play as the game was made. */
     static boolean noSkip = false, noQuickSave = false;
+    /** Settings > Controls > Vibration: the phone or the gamepad vibrates on a hit and on a hard landing (Haptics). */
+    static boolean vibration = true;
     /** Settings > Game > Performance log: frame phase timings in the log (for a report from a slow phone). */
     static boolean perfLog = false;
 
@@ -326,7 +328,7 @@ public class FlipendoActivity extends SDLActivity {
     private void saveScales() {
         getSharedPreferences("flipendo", MODE_PRIVATE).edit()
                 .putFloat("renderScale", surfaceScale).putFloat("uiScale", uiScale)
-                .putFloat(fovPrefKey(), fovOffset).putBoolean("debugMode", debugMode).putBoolean("showFps", showFps).putBoolean("autoJump", autoJump).putBoolean("invertWand", invertWand).putFloat("wandSens", wandSens).putFloat("cameraSens", cameraSens).putBoolean("noSkip", noSkip).putBoolean("noQuickSave", noQuickSave).putBoolean("perfLog", perfLog).putBoolean("firstPerson", firstPerson).putInt("fpsLimit", fpsLimit).apply();
+                .putFloat(fovPrefKey(), fovOffset).putBoolean("debugMode", debugMode).putBoolean("showFps", showFps).putBoolean("autoJump", autoJump).putBoolean("invertWand", invertWand).putFloat("wandSens", wandSens).putFloat("cameraSens", cameraSens).putBoolean("noSkip", noSkip).putBoolean("noQuickSave", noQuickSave).putBoolean("vibration", vibration).putBoolean("perfLog", perfLog).putBoolean("firstPerson", firstPerson).putInt("fpsLimit", fpsLimit).apply();
     }
 
     /** Resizes the render surface (the engine rebuilds its scene textures and swapchain for the new size). */
@@ -772,6 +774,7 @@ public class FlipendoActivity extends SDLActivity {
         cameraSens = prefs.getFloat("cameraSens", 1f);
         noSkip = prefs.getBoolean("noSkip", false);
         noQuickSave = prefs.getBoolean("noQuickSave", false);
+        vibration = prefs.getBoolean("vibration", true);
         applyPerfLog(prefs.getBoolean("perfLog", false), false);
         applyFirstPerson(prefs.getBoolean("firstPerson", false), false);
         applyFpsLimit(prefs.getInt("fpsLimit", 60), false);
@@ -803,6 +806,18 @@ public class FlipendoActivity extends SDLActivity {
     }
 
     Overlay overlay;
+
+    /**
+     * Something the player should feel (a hit that cost health, a hard landing), from the engine: KW::Haptic for HP1 and HP2
+     * (AndroidHaptic in android_main.cpp, on the game thread), the poll in GameActivity for HP3. kind: Haptics.DAMAGE or LANDED.
+     */
+    public void haptic(int kind, int strengthThousandths) {
+        if (!vibration) {
+            return;
+        }
+        Overlay o = overlay;
+        Haptics.pulse(this, kind, strengthThousandths, o != null && o.padActive);
+    }
 
     /** The game folder the launcher found or the player picked (SetupActivity), for the engine (android_main.cpp, argv[1]). */
     @Override
@@ -1646,7 +1661,7 @@ public class FlipendoActivity extends SDLActivity {
         // The port's settings panel: the entry the pad is on
         static final int SET_RENDER = 0, SET_UI = 1, SET_FOV = 2, SET_FPS = 3, SET_SEG = 4, SET_JUMP = 5, SET_MOD = 7,
                 SET_DEBUG = 8, SET_TELEGRAM = 9, SET_DONE = 10, SET_RENDERER = 11, SET_FPS_LIMIT = 12, SET_LAYOUT = 13, SET_HELP = 14, SET_INVERT = 15, SET_FIRST = 17,
-                SET_TAB = 18 /* 18..20: the pages */, SET_NOSKIP = 21, SET_NOSAVE = 22, SET_FIX = 23, SET_PERF = 24, SET_WANDSENS = 25, SET_CAMERASENS = 26, SET_PICTURE = 27, SET_GFX = 28, SET_LOGS = 29;
+                SET_TAB = 18 /* 18..20: the pages */, SET_NOSKIP = 21, SET_NOSAVE = 22, SET_FIX = 23, SET_PERF = 24, SET_WANDSENS = 25, SET_CAMERASENS = 26, SET_PICTURE = 27, SET_GFX = 28, SET_LOGS = 29, SET_VIBRATION = 30;
         int settingsFocus = -1;
         final java.util.List<android.graphics.RectF> setRects = new java.util.ArrayList<>();
         final java.util.List<Integer> setIds = new java.util.ArrayList<>();
@@ -1680,6 +1695,7 @@ public class FlipendoActivity extends SDLActivity {
             addEntry(layoutBtn, SET_LAYOUT);
             addEntry(noSkipBtn, SET_NOSKIP);
             addEntry(noSaveBtn, SET_NOSAVE);
+            addEntry(vibrationBtn, SET_VIBRATION);
             addEntry(wandSensBtn, SET_WANDSENS);
             addEntry(cameraSensBtn, SET_CAMERASENS);
             addEntry(rendererBtn, SET_RENDERER);
@@ -1758,6 +1774,7 @@ public class FlipendoActivity extends SDLActivity {
                 case SET_LOGS: sendLogs(); break;
                 case SET_NOSKIP: noSkip = !noSkip; activity.saveScales(); break;
                 case SET_NOSAVE: noQuickSave = !noQuickSave; activity.saveScales(); break;
+                case SET_VIBRATION: toggleVibration(); break;
                 case SET_WANDSENS: cycleWandSens(); break;
                 case SET_CAMERASENS: cycleCameraSens(); break;
                 case SET_FIRST: activity.applyFirstPerson(!firstPerson, true); break;
@@ -1817,6 +1834,16 @@ public class FlipendoActivity extends SDLActivity {
             wandSens = WAND_SENS_STEPS[next];
             ((FlipendoActivity) getContext()).saveScales();
             invalidate();
+        }
+
+        /** Settings > Vibration: switched on, it buzzes once so that the player feels what it does. */
+        void toggleVibration() {
+            FlipendoActivity activity = (FlipendoActivity) getContext();
+            vibration = !vibration;
+            activity.saveScales();
+            if (vibration) {
+                Haptics.test(activity, padActive);
+            }
         }
 
         void cycleCameraSens() {
@@ -1951,7 +1978,7 @@ public class FlipendoActivity extends SDLActivity {
         static final String[] TAB_NAMES = { tr("Display"), tr("Controls"), tr("Game") };
         int settingsTab;         // the page of the settings panel: 0 Display, 1 Controls, 2 Game
         final android.graphics.RectF[] tabRects = { new android.graphics.RectF(), new android.graphics.RectF(), new android.graphics.RectF() };
-        final android.graphics.RectF noSkipBtn = new android.graphics.RectF(), noSaveBtn = new android.graphics.RectF(), perfBtn = new android.graphics.RectF(), pictureBtn = new android.graphics.RectF();
+        final android.graphics.RectF noSkipBtn = new android.graphics.RectF(), noSaveBtn = new android.graphics.RectF(), vibrationBtn = new android.graphics.RectF(), perfBtn = new android.graphics.RectF(), pictureBtn = new android.graphics.RectF();
         String leftSection = "", rightSection = "";
         float secLeftY, secRightY, pageTop;
         // the page's content scrolls inside the viewport (a larger text size makes it taller than the card)
@@ -2136,7 +2163,7 @@ public class FlipendoActivity extends SDLActivity {
         float layoutPageRows(float y0) {
             float h = lh;
             for (android.graphics.RectF r : new android.graphics.RectF[] { fpBtn, fpsBtn, segStick, segDpad, autoJumpBtn, invertBtn, layoutBtn,
-                    modBtn, rendererBtn, debugBtn, gfxBtn, logsBtn, fixBtn, perfBtn, noSkipBtn, noSaveBtn, wandSensBtn, cameraSensBtn, pictureBtn }) r.setEmpty();
+                    modBtn, rendererBtn, debugBtn, gfxBtn, logsBtn, fixBtn, perfBtn, noSkipBtn, noSaveBtn, vibrationBtn, wandSensBtn, cameraSensBtn, pictureBtn }) r.setEmpty();
             float rowH = 0.115f * h, rowGap = 0.02f * h;
             float knobR = 0.026f * lu;
             sliderX0 = colL0 + knobR;
@@ -2190,6 +2217,8 @@ public class FlipendoActivity extends SDLActivity {
                 }
                 cameraSensBtn.set(colR0, yr, colR1, yr + rowH);
                 yr += rowH + rowGap;
+                vibrationBtn.set(colR0, yr, colR1, yr + rowH);
+                yr += rowH + rowGap;
             } else {
                 leftSection = tr("GAME");
                 rightSection = tr("MORE");
@@ -2224,6 +2253,8 @@ public class FlipendoActivity extends SDLActivity {
             } else if (noSaveBtn.contains(x, y)) {
                 noQuickSave = !noQuickSave;
                 activity.saveScales();
+            } else if (vibrationBtn.contains(x, y)) {
+                toggleVibration();
             } else if (segStick.contains(x, y)) {
                 setDpadMode(false);
             } else if (segDpad.contains(x, y)) {
@@ -2457,6 +2488,7 @@ public class FlipendoActivity extends SDLActivity {
                 if (!noSaveBtn.isEmpty()) drawSwitchRow(c, noSaveBtn, tr("No quick save"), tr("No save button, no pad save"), noQuickSave, false);
                 if (!wandSensBtn.isEmpty()) drawValueRow(c, wandSensBtn, tr("Wand sensitivity"), tr("How fast the wand stick turns the camera"), Math.round(wandSens * 100f) + "%", false);
                 drawValueRow(c, cameraSensBtn, tr("Camera sensitivity"), tr("How fast dragging or the right stick turns the camera"), Math.round(cameraSens * 100f) + "%", false);
+                drawSwitchRow(c, vibrationBtn, tr("Vibration"), tr("Hits and hard landings"), vibration, false);
             } else {
                 drawValueRow(c, rendererBtn, tr("Renderer"), rendererAsk ? tr("Tap again: restart with ") + rendererLabel(!rendererGL) : tr("Try the other if the game is slow or odd"),
                         rendererLabel(rendererGL) + (rendererAuto ? tr(" (auto)") : ""), rendererAsk);
