@@ -33,7 +33,8 @@ rejects lines that equal or nearly equal the publisher's translation.
 - The `max` column counts characters of the translation. Cyrillic and accented letters count as one.
 - The language's own letters only: `rsl`, `ukr`, `bel` are written in Cyrillic (ukr/bel: no `ы э ъ ё` in ukr; no `и щ ъ ї є ґ` in bel);
   `ger` `est` `ptb` `ptp` use only characters of Windows-1252 (ä ö ü ß, á é í ó ú ñ ¿ ¡, ã õ ç â ê ô à...) with straight punctuation;
-  `lav` uses Latvian letters (ā č ē ģ ī ķ ļ ņ š ū ž).
+  `lav` uses Latvian letters (ā č ē ģ ī ķ ļ ņ š ū ž);
+  `slv` uses Slovenian letters (č š ž) and no other accented letter.
 
 ## When done
 Reply with: the number of lines written, and a short list of anything you were unsure about (a term the glossary lacks, an

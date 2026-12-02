@@ -1,7 +1,7 @@
 # Translating the games' texts
 
 Every game's player-visible text (menus, help, pickups, subtitles, credits headings) can exist in each language of the launcher
-(`Tr.java`: en, ru, uk, be, ka, lv, de, es, pt-BR, pt-PT). The texts are **our own translations**: files that hold only our wording under
+(`Tr.java`: en, ru, uk, be, ka, lv, de, es, pt-BR, pt-PT, sl). The texts are **our own translations**: files that hold only our wording under
 the games' own line ids. The publisher's English (or Russian) text is read from the player's own install while translating and
 checking, and is never copied into the repository.
 
@@ -14,17 +14,17 @@ checking, and is never copied into the repository.
 | `tools/texts/work/` | **gitignored**: the English chunks (the publisher's text) and the translators' answers |
 
 Codes: `rsl` (our Russian, never `rus`, which is the editions' own), `ukr`, `bel`, `ger`, `est` (Spanish), `ptb` (pt-BR), `ptp` (pt-PT),
-`lav`, `geo`. HP1 and HP2 read single-byte text on Android: Windows-1252 for `ger est ptb ptp`, Windows-1251 for `rsl ukr bel`,
-Windows-1257 for `lav`, and a table of our own for `geo` (the 33 letters of Mkhedruli in the bytes 0xC0..0xE0, Windows-1252 for the
+`lav`, `geo`, `slv` (Slovenian). HP1 and HP2 read single-byte text on Android: Windows-1252 for `ger est ptb ptp`, Windows-1251 for `rsl ukr bel`,
+Windows-1257 for `lav`, Windows-1250 for `slv` (only č š ž are drawn from Noto Sans: the fonts have è, not č, and no š ž), and a table of our own for `geo` (the 33 letters of Mkhedruli in the bytes 0xC0..0xE0, Windows-1252 for the
 rest). The letters the games' fonts lack are drawn from Noto Sans (Noto Sans Georgian for `geo`) by `src/hp1/HP1Cyrillic.cpp`, which
-takes the encoding from `--text-encoding=cp1251|cp1257|geo` (`--cyrillic` is `cp1251`); the byte tables are `src/knowwonder/KWTextEncoding.cpp`
+takes the encoding from `--text-encoding=cp1251|cp1257|cp1250|geo` (`--cyrillic` is `cp1251`); the byte tables are `src/knowwonder/KWTextEncoding.cpp`
 (unit tests: `src/tests/TestKWTextEncoding.cpp`) and `textlib.encode_text` writes the same table in Python.
 `tools/texts/encode.py` writes the files in that encoding at build time (`android/build-apk.sh` packs them as
 `assets/text/<game>/<code>/`).
 
 ## State
 
-HP1 and HP2 exist in all nine languages (`android/lang/hp1|hp2/<code>`), HP3 too (`android/lang/hp3`). `lav` and `geo` (HP1 and HP2) are first
+HP1 and HP2 exist in all ten languages (`android/lang/hp1|hp2/<code>`), HP3 too (`android/lang/hp3`). `slv` (all three games, and the launcher: `Tr.java` T5) is a first translation too: its glossary (`slv.md`) was written from general knowledge of the Slovenian editions, not from them, and it wants a native reader. `lav` and `geo` (HP1 and HP2) are first
 translations that passed `check_texts.py` and nothing more: their glossaries (`lav.md`, `geo.md`) were written from the HP3 files and are best effort,
 and they want a native reader. The HP3 sets have not been through a review pass either. Georgian letters are wide: a long line can be clipped by
 the box of a menu item (the main menu's "Start Game" is just "დაწყება"), which the character limits of the checker do not catch.
@@ -42,14 +42,14 @@ the box of a menu item (the main menu's "Start Game" is just "დაწყებ
    alphabet, typographic quotes (no glyphs in the games' fonts), and the **copy guard** (our text may not equal or nearly equal the
    publisher's own translation in the install's other-language files). `--no-source` checks the structure only (no install needed).
 5. Run the game with the texts (desktop: install the encoded files as the game's `.int` files in a scratch copy and start with
-   `--text-encoding=cp1251` (`rsl ukr bel`), `cp1257` (`lav`) or `geo`, with `SurrealEngine.pk3` next to the exe; Android: the launcher does it, see below) and look at the menu, an options page, a subtitle.
+   `--text-encoding=cp1251` (`rsl ukr bel`), `cp1257` (`lav`), `cp1250` (`slv`) or `geo`, with `SurrealEngine.pk3` next to the exe; Android: the launcher does it, see below) and look at the menu, an options page, a subtitle.
 
 ## How the launcher puts a translation in (HP1)
 
 `SetupActivity.applyTextTranslation` copies `assets/text/hp1/<code>/<Name>.txt` over the game's `System/<Name>.int` (the originals are kept in
 `.text-backup`, the keys a translation lacks fall back to the English ones, `mergeIni`) and `Language=int` stays: a new `Language=` code
 would take the scripts' default font branch (smaller fonts), silence Harry's spoken incantations and look for another splash logo. The
-marker `.flipendo-text` holds the encoding (`cp1251`, `cp1257`, `geo`; `android_main.cpp` passes it as `--text-encoding=`; an older marker with any other text means Russian, `--cyrillic`) and is written only for translations whose letters the fonts lack (`SetupActivity.textEncoding`): bytes 0xC0 and up of a Latin-1 translation must stay the fonts' own. By
+marker `.flipendo-text` holds the encoding (`cp1251`, `cp1257`, `cp1250`, `geo`; `android_main.cpp` passes it as `--text-encoding=`; an older marker with any other text means Russian, `--cyrillic`) and is written only for translations whose letters the fonts lack (`SetupActivity.textEncoding`): bytes 0xC0 and up of a Latin-1 translation must stay the fonts' own. By
 default the game's texts follow the launcher's language (`SetupActivity.textOfLauncher`), the **Language** row of Settings > Game folders
 overrides it, and English removes the translation again. See also `docs/android.md` (Languages).
 

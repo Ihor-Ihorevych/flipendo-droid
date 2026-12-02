@@ -23,10 +23,11 @@ LATIN = re.compile(r"[A-Za-z]")
 FORBIDDEN = {  # letters that do not exist in the language (they give away a Russian text)
     "ukr": "ыъэёЫЪЭЁ",
     "bel": "иъщщИЪЩ" + "їєґЇЄҐ",
+    "slv": "ćđäöüßéèêëáàâíìîóòôúùûñçåãõœĆĐÄÖÜÉÈÊËÁÀÂÍÌÎÓÒÔÚÙÛÑÇÅÃÕ",  # only č š ž are Slovenian
 }
 # the product title is the same in every Russian edition: not a wording choice
 OFFICIAL_TITLES = {"Гарри Поттер и Философский камень"}
-LATIN_LANGS = ("ger", "est", "ptb", "ptp", "lav")
+LATIN_LANGS = ("ger", "est", "ptb", "ptp", "lav", "slv")
 
 
 def reference_texts(game):
@@ -108,6 +109,8 @@ def check(game, code, with_source, refs):
                 except UnicodeEncodeError as e:
                     errors.append("%s: %r cannot be written in %s" % (where, value[e.start:e.end], enc))
                     data = b""
+                if enc == "cp1250" and any(0x80 <= b <= 0x9F and b not in (0x8A, 0x8E, 0x9A, 0x9E) for b in data):
+                    errors.append("%s: typographic quote/dash/ellipsis (0x80-0x9F) has no glyph in the game's fonts: use ASCII punctuation" % where)
                 if enc == "cp1252" and any(0x80 <= b <= 0x9F for b in data):
                     errors.append("%s: typographic quote/dash/ellipsis (0x80-0x9F) has no glyph in the game's fonts: use ASCII punctuation" % where)
             if code in LATIN_LANGS and CYR.search(value):

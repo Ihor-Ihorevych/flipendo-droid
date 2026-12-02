@@ -1,0 +1,104 @@
+[hp3_adv1express]
+Line0=Za premikanje uporabi smerne tipke. Napredni igralci lahko uporabijo tipke A, W, S in D.
+
+[hp3_adv2exppatronum]
+Line0=Kadar napade več dementorjev hkrati, pazi, da se nekateri morda plazijo Harryju za hrbtom. Najbolje je, da se vrtiš in čaraš, dokler ne premagaš vsakega dementorja v skupini.
+
+[hp3_adv3library]
+Line0=Če želiš preskočiti filmček, med predvajanjem pritisni tipko ENTER. Učnih filmčkov ni mogoče preskočiti.
+
+[hp3_adv5shack]
+Line0=Ko naletiš na hudičke, se premikaj naprej in nazaj, da se izogneš čarovniškim petardam, ki jih mečejo. Napredni igralci lahko uporabijo tipki A in D za pomik vstran.
+
+[hp3_adv6paddock]
+Line0=Obvezno išči skrivnosti in nagrade... in ne pozabi, da je ponoviti mogoče samo izzive z urokom.
+
+[hp3_beanbonus]
+Line0=Dobrote, ki jih zbereš v sobi bonus fižolčkov, lahko porabiš za nakupe v trgovini Freda in Georgea.
+
+[hp3_buckyexecuted]
+Line0=Ne pozabi občasno odpreti menija igre (tipka Esc) in pogledati seznama dosežkov. Za premagano igro moraš opraviti vse zahtevane dosežke.
+
+[hp3_ch1carperetractum]
+Line0=Napredni igralci lahko uporabijo tipki A in D za pomik vstran, tipki W in S pa za pomik naprej in nazaj. Miška služi za obračanje in ciljanje. Z LEVO tipko miške čaraš, z DESNO pa skačeš.
+
+[HP3_Ch1CarpeRetractumB]
+Line0=Zberi čim več fižolčkov vseh okusov, bučnih pit in kotličkovih pogačic. Potrebuješ jih za nakupe v trgovini Freda in Georgea, da lahko dokončaš igro.
+
+[hp3_ch2draconifors]
+Line0=Napredni igralci lahko zajca Lapifors upravljajo z miško. Z DESNO tipko miške zajec skoči, z gibanjem miške levo in desno pa se obrne. Za premikanje uporabi smerne tipke.
+Line1=Do številnih skrivnosti in nagrad lahko prideš samo z zajcem Lapifors ali zmajem Draconifors.
+
+[HP3_Ch2DraconiforsB]
+Line0=Zberi čim več fižolčkov vseh okusov, bučnih pit in kotličkovih pogačic. Potrebuješ jih za nakupe v trgovini Freda in Georgea, da lahko dokončaš igro.
+
+[hp3_ch3glacius]
+Line0=Amazonske salamandre pljuvajo iskre, ki zanetijo požare. Če ognja ne pogasiš, bo ustvaril novo salamandro.
+
+[HP3_Ch3GlaciusB]
+Line0=Zberi čim več fižolčkov vseh okusov, bučnih pit in kotličkovih pogačic. Potrebuješ jih za nakupe v trgovini Freda in Georgea, da lahko dokončaš igro.
+
+[hp3_comc]
+Line0=Napredni igralci lahko Buckbeaka in zmaja Draconifors krmilijo z miško. Z DESNO tipko miške bitje zamahne s krili, z gibanjem miške levo in desno pa krmiliš.
+
+[hp3_darktower]
+Line0=Na ogrado za hipogrife lahko stopiš kadar koli, ko se sprehajaš po zemljišču Bradavičarke, in poletiš. Odkleniti je treba pet prog. Premagaj vse, da dopolniš komplet zbirateljskih kartic.
+
+[hp3_dementorbattle]
+Line0=Ko izvajaš urok expecto patronum, drži tipko (LEVA tipka miške), dokler obroč svetlobe ne sega več kot do polovice palice.
+Line1=Pri spopadu z več dementorji hkrati se ti bo miška morda zdela boljša od tipkovnice. Z gibanjem miške levo in desno se vrtiš v katero koli smer. Z LEVO tipko miške ciljaš in čaraš.
+
+[hp3_dungeonhub]
+Line0=Številne skrivnosti je mogoče najti samo s skupnimi uroki. Harry, Ron in Hermiona morajo vsi hkrati izvesti urok, da se odpre ta vrsta skrivnosti.
+
+[HP3_FA1Ron]
+Line0=Dogodivščine in zaključne izpite je mogoče ponoviti samo z izbiro želenega 'zaznamka' v meniju nalaganja. Izzive z urokom lahko ponoviš kadar koli, ko se sprehajaš po gradu ali zemljišču.
+
+[hp3_fa2hermione]
+Line0=Preizkusi različna upravljanja in strategije letenja, da iz zmaja Draconifors iztisneš kar največ. Letenje ni vedno najboljša strategija.
+
+[hp3_fa3harry]
+Line0=Če naletiš na več bitij hkrati, imaš veliko več možnosti za uspeh, če se jim znaš 'izmikati'. Za preprosto izmikanje se premikaj naprej in nazaj. Napredni igralci se lahko pomikajo vstran s tipkama A in D.
+
+[hp3_final]
+Line0=Čestitamo! Tretji letnik na Bradavičarki je za tabo!
+
+[hp3_groundsdada]
+Line0=Po gradu in zemljišču Bradavičarke je skritih na ducate skrivnosti. Poskusi izvesti urok na vse, kar se ti zdi zanimivo.
+
+[hp3_groundshub]
+Line0=Fižolčke vseh okusov Berta Botta lahko v trgovini Freda in Georgea zamenjaš za bučne pite in kotličkove pogačice (kadar jih imata na zalogi). Tako si laže privoščiš nekatere drage zbirateljske kartice in gesla portretov.
+Line1=Za konec igre moraš opraviti vse naloge s seznama dosežkov. Klikni tipko Esc za meni igre. Nato klikni ikono kljukice na desni strani zaslona, da odpreš seznam dosežkov.
+Line2=Številne skrivnosti je mogoče najti samo s skupnimi uroki. Harry, Ron in Hermiona morajo vsi hkrati izvesti urok, da se odpre ta vrsta skrivnosti.
+Line3=Zberi čim več fižolčkov vseh okusov, bučnih pit in kotličkovih pogačic. Potrebuješ jih za nakupe v trgovini Freda in Georgea, da lahko dokončaš igro.
+Line4=Na ogrado za hipogrife lahko stopiš kadar koli, ko se sprehajaš po zemljišču Bradavičarke, in poletiš. Odkleniti je treba pet prog. Premagaj vse, da dopolniš komplet zbirateljskih kartic.
+
+[hp3_infirmary]
+Line0=Ne pozabi občasno odpreti menija igre (tipka Esc) in pogledati seznama dosežkov. Za premagano igro moraš opraviti vse zahtevane dosežke.
+
+[hp3_insidehub]
+Line0=Pritisni tipko TAB za Zemljevid Skrivačev. Zlati odtisi stopal kažejo tvoj trenutni položaj. Z zemljevidom najdeš pot po gradu in zemljišču Bradavičarke.
+Line1=S pomočjo bližnjic prek portretov lahko takoj prideš na katero koli nadstropje gradu. Nahajajo se v stranski sobi tik ob Vhodni dvorani v pritličju.
+Line2=Številni učenci, ki se sprehajajo po gradu in zemljišču, ti lahko dajo nasvete za igro, opomnike in namige za iskanje skritih nagrad. Samo stopi do njih in se jih dotakni, da slišiš, kaj imajo povedati.
+Line3=Če zbereš 75 zbirateljskih kartic, odkleneš bonus...
+
+[hp3_portraitpassword_b]
+Line0=Občasno se vrni v trgovino Freda in Georgea in poglej, ali prodajata kakšna gesla portretov.
+
+[hp3_portraitpassword_c]
+Line0=Občasno se vrni v trgovino Freda in Georgea in poglej, ali prodajata kakšna gesla portretov.
+
+[hp3_portraitpassword_d]
+Line0=Občasno se vrni v trgovino Freda in Georgea in poglej, ali prodajata kakšna gesla portretov.
+
+[hp3_portraitpassword_e]
+Line0=Za popolno zbirko kartic razišči grad in zemljišče Bradavičarke ter vse tri izzive z urokom. Številne kartice lahko kupiš v trgovini Freda in Georgea ali pri učencih po šoli.
+
+[hp3_portraitPassword_F]
+Line0=Občasno se vrni v trgovino Freda in Georgea in poglej, ali prodajata kakšna gesla portretov.
+
+[hp3_quidditch]
+Line0=Če želiš preskočiti filmček, med predvajanjem pritisni tipko ENTER. Učnih filmčkov ni mogoče preskočiti.
+
+[hp3_whompingwillow]
+Line0=Kadar napade več dementorjev hkrati, pazi, da se nekateri morda plazijo Harryju za hrbtom. Najbolje je, da se vrtiš in čaraš, dokler ne premagaš vsakega dementorja v skupini.

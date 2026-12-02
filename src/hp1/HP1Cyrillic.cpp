@@ -49,7 +49,7 @@ using namespace Schrift;
 
 // A text translation with letters the game's fonts lack (--text-encoding=cp1251|cp1257|geo, or --cyrillic for cp1251): HP1 and
 // HP2 have no Cyrillic, Latvian or Georgian in their fonts. The translation's text files are single-byte (Windows-1251 for
-// Russian, Ukrainian and Belarusian, Windows-1257 for Latvian, a table of our own for Georgian: KWTextEncoding.cpp), so the
+// Russian, Ukrainian and Belarusian, Windows-1257 for Latvian, Windows-1250 for Slovenian, a table of our own for Georgian: KWTextEncoding.cpp), so the
 // bytes the fonts show wrongly (0xC0..0xFF and a few more) stand for those letters. The game's fonts are textures with Latin
 // glyphs only; for those bytes the font gets glyphs drawn here from Noto Sans and Noto Sans Georgian (SurrealEngine.pk3, SIL
 // Open Font License), sized and coloured after the font's own 'A' so they sit on its baseline in its colours. Not a port of anything
@@ -485,13 +485,14 @@ namespace HP1
 			if (KW::ParseTextEncoding(name, Encoding))
 				on = true;
 			else
-				LogMessage("Text encoding: unknown '" + name + "' (cp1251, cp1257 or geo)");
+				LogMessage("Text encoding: unknown '" + name + "' (cp1251, cp1257, cp1250 or geo)");
 		}
 		if (on)
 		{
 			UFont::ExtraGlyph = &CyrillicGlyph;
 			UFont::ByteText = true; // the texts are 8-bit: a code point is a byte
 			LogMessage(std::string("Text encoding: ") + (Encoding == KW::TextEncoding::Cp1257 ? "Windows-1257 (Latvian)" :
+				Encoding == KW::TextEncoding::Cp1250 ? "Windows-1250 (Slovenian)" :
 				Encoding == KW::TextEncoding::Georgian ? "Georgian byte table" : "Windows-1251 (Cyrillic)") + ", glyphs from Noto Sans");
 		}
 	}

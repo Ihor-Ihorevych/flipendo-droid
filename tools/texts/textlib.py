@@ -23,6 +23,7 @@ LANGS = {
     "pt-BR": ("ptb", "cp1252"),
     "pt-PT": ("ptp", "cp1252"),
     "lv": ("lav", "cp1257"),
+    "sl": ("slv", "cp1250"),
     "ka": ("geo", "geo"),  # our own byte table: the 33 letters of Mkhedruli in 0xC0..0xE0, Windows-1252 for the rest (encode_text)
 }
 CODE_ENCODING = {code: enc for code, enc in LANGS.values()}

@@ -529,7 +529,7 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char** 
 		if (gameDir.empty())
 			gameDir = FindGameDir();
 		// a text translation with letters the fonts lack is installed in that folder (SetupActivity): the marker holds its encoding
-		// (cp1251, cp1257, geo), whose letters are drawn from Noto Sans; the older markers (any other text) mean Russian
+		// (cp1251, cp1257, cp1250, geo), whose letters are drawn from Noto Sans; the older markers (any other text) mean Russian
 		{
 			std::ifstream marker(gameDir + "/.flipendo-text");
 			if (marker)
@@ -538,7 +538,7 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char** 
 				std::getline(marker, encoding);
 				while (!encoding.empty() && (encoding.back() == '\r' || encoding.back() == ' '))
 					encoding.pop_back();
-				if (encoding == "cp1251" || encoding == "cp1257" || encoding == "geo")
+				if (encoding == "cp1251" || encoding == "cp1257" || encoding == "cp1250" || encoding == "geo")
 					args.push_back("--text-encoding=" + encoding);
 				else
 					args.push_back("--cyrillic");

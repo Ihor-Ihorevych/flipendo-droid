@@ -51,6 +51,7 @@ final class Hp3Setup {
             case "be": return "bel";
             case "ka": return "geo";
             case "lv": return "lav";
+            case "sl": return "slv";
             case "de": return "ger";
             case "es": return "est";
             case "ru": return "rsl"; // our own Russian (never the edition's own "rus")

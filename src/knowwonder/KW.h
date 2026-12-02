@@ -120,8 +120,8 @@ namespace KW
 
 	// The single-byte encodings of the translated texts (src/knowwonder/KWTextEncoding.cpp, docs/translation.md): HP1's and HP2's
 	// fonts only have Windows-1252 glyphs, the bytes of the other encodings are drawn from a TrueType font (src/hp1/HP1Cyrillic.cpp).
-	enum class TextEncoding { Cp1251, Cp1257, Georgian };
-	// "cp1251", "cp1257" or "geo" (the --text-encoding= values); false for any other name
+	enum class TextEncoding { Cp1251, Cp1257, Georgian, Cp1250 };
+	// "cp1251", "cp1257", "cp1250" or "geo" (the --text-encoding= values); false for any other name
 	bool ParseTextEncoding(const std::string& name, TextEncoding& encoding);
 	// The character a byte (0x80..0xFF) stands for in the encoding; 0 when the game's own font glyph at that byte is the right one
 	char32_t TextByteToUnicode(TextEncoding encoding, unsigned char c);

@@ -4144,12 +4144,12 @@ public class SetupActivity extends Activity {
     private static final String[][] TEXT_NAMES = {
         { "rsl", "Слобожанський (текст)" }, { "ukr", "Українська (текст)" }, { "bel", "Беларуская (текст)" }, { "ger", "Deutsch (Text)" },
         { "est", "Español (texto)" }, { "ptb", "Português (Brasil) (texto)" }, { "ptp", "Português (Portugal) (texto)" },
-        { "lav", "Latviešu (teksts)" }, { "geo", "ქართული (ტექსტი)" },
+        { "lav", "Latviešu (teksts)" }, { "geo", "ქართული (ტექსტი)" }, { "slv", "Slovenščina (besedilo)" },
     };
     // the launcher's language (Tr.CODES) -> the code of the translation of the games' texts
     private static final String[][] TEXT_OF_LAUNCHER = {
         { "ru", "rsl" }, { "uk", "ukr" }, { "be", "bel" }, { "de", "ger" }, { "es", "est" }, { "pt-BR", "ptb" }, { "pt-PT", "ptp" },
-        { "lv", "lav" }, { "ka", "geo" },
+        { "lv", "lav" }, { "ka", "geo" }, { "sl", "slv" },
     };
 
     /** Whether a language id is one of the text translations (the old Russian one, or one made for the launcher's languages). */
@@ -4159,7 +4159,7 @@ public class SetupActivity extends Activity {
 
     /**
      * The single-byte encoding of a translation whose letters the games' fonts lack (the game then draws those bytes with the glyphs
-     * of Noto Sans, HP1Cyrillic.cpp, --text-encoding=): "cp1251" (Cyrillic), "cp1257" (Latvian), "geo" (Georgian); null for the
+     * of Noto Sans, HP1Cyrillic.cpp, --text-encoding=): "cp1251" (Cyrillic), "cp1257" (Latvian), "cp1250" (Slovenian), "geo" (Georgian); null for the
      * Latin-1 languages, whose letters the fonts have.
      */
     static String textEncoding(String code) {
@@ -4168,6 +4168,9 @@ public class SetupActivity extends Activity {
         }
         if ("text-lav".equals(code)) {
             return "cp1257";
+        }
+        if ("text-slv".equals(code)) {
+            return "cp1250";
         }
         return "text-geo".equals(code) ? "geo" : null;
     }

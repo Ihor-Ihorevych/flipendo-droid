@@ -9,6 +9,8 @@ TEST(TextEncoding_ParsesTheFlagValues)
 	KW::TextEncoding e = KW::TextEncoding::Cp1251;
 	CHECK(KW::ParseTextEncoding("cp1257", e));
 	CHECK(e == KW::TextEncoding::Cp1257);
+	CHECK(KW::ParseTextEncoding("cp1250", e));
+	CHECK(e == KW::TextEncoding::Cp1250);
 	CHECK(KW::ParseTextEncoding("geo", e));
 	CHECK(e == KW::TextEncoding::Georgian);
 	CHECK(KW::ParseTextEncoding("cp1251", e));
@@ -63,6 +65,23 @@ TEST(TextEncoding_Cp1257KeepsLatin1WhereTheFontHasIt)
 	CHECK_EQ((int)KW::TextByteToUnicode(E::Cp1257, 0xA9), 0); // ©
 	CHECK_EQ((int)KW::TextByteToUnicode(E::Cp1257, 0x92), 0x2019); // ’ is not in the font textures
 	CHECK_EQ((int)KW::TextByteToUnicode(E::Cp1257, 0x81), 0); // undefined
+}
+
+TEST(TextEncoding_SlovenianLetters1250)
+{
+	using E = KW::TextEncoding;
+	// č š ž and their capitals (Windows-1250 puts č at the byte that is è in Latin-1)
+	CHECK_EQ((int)KW::TextByteToUnicode(E::Cp1250, 0xE8), 0x10D); // č
+	CHECK_EQ((int)KW::TextByteToUnicode(E::Cp1250, 0xC8), 0x10C); // Č
+	CHECK_EQ((int)KW::TextByteToUnicode(E::Cp1250, 0x9A), 0x161); // š is not in the font textures (0x80..0x9F are empty cells)
+	CHECK_EQ((int)KW::TextByteToUnicode(E::Cp1250, 0x8A), 0x160); // Š
+	CHECK_EQ((int)KW::TextByteToUnicode(E::Cp1250, 0x9E), 0x17E); // ž
+	CHECK_EQ((int)KW::TextByteToUnicode(E::Cp1250, 0x8E), 0x17D); // Ž
+	CHECK_EQ((int)KW::TextByteToUnicode(E::Cp1250, 0xE9), 0); // é stays the font's own
+	CHECK_EQ((int)KW::TextByteToUnicode(E::Cp1250, 0x81), 0); // undefined
+	CHECK_EQ((int)KW::TextCapitalOf(0x10D), 0x10C); // č -> Č for fonts that draw capitals only
+	CHECK_EQ((int)KW::TextCapitalOf(0x161), 0x160);
+	CHECK_EQ((int)KW::TextCapitalOf(0x17E), 0x17D);
 }
 
 TEST(TextEncoding_GeorgianAlphabet)

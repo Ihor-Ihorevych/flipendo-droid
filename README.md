@@ -128,7 +128,7 @@ Open them with the gear (top right) or the View button on a gamepad. Everything 
 | **Debug mode / Debug menu** | HP1: adds Level Select to the main menu. HP2: a menu to go to any level, set the story state or get all spells. HP3: level select and cheats |
 | **Renderer** | OpenGL ES (the default for HP1 and HP2) or Vulkan (the default for HP3), also on the start screen before the game loads; each game keeps its own choice. Try the other one if the game is slow or looks wrong; from Vulkan it switches to OpenGL ES by itself if Vulkan does not start |
 | **FPS limit** | 25 to 60 frames a second: lower saves battery and keeps the phone cooler |
-| **Language** | HP3: follows the launcher's language. Menus and loading tips come in English, Russian, Ukrainian, Belarusian, Georgian, Latvian, German and Spanish; voices and subtitles are English or Russian, as the game folder has them. HP1: English or Russian text; *Добавить озвучку из папки…* adds a dubbing from its Sounds folder (such as the Russian voices) |
+| **Language** | HP3: follows the launcher's language. Menus and loading tips come in English, Russian, Ukrainian, Belarusian, Georgian, Latvian, Slovenian, German, Spanish and Portuguese; voices and subtitles are English or Russian, as the game folder has them. HP1: English or Russian text; *Добавить озвучку из папки…* adds a dubbing from its Sounds folder (such as the Russian voices) |
 | **Movement mod** | HP1: AdamJD's mod for better movement, camera and climbing: tap *Choose file* and pick its zip (download it from the mod's page), then switch it on or off here |
 | **Play HP1 / Play HP2** | in the header: restarts straight into the other game (tap twice; unsaved progress is lost) |
 | **Telegram** | opens the group |
