@@ -2714,10 +2714,18 @@ index 2e23b3c1..8480ad73 100644
  
  class OutputDevice
 diff --git a/SurrealEngine/RenderDevice/Vulkan/CommandBufferManager.cpp b/SurrealEngine/RenderDevice/Vulkan/CommandBufferManager.cpp
-index 118f3de3..581e5d7d 100644
+index 118f3de3..b2c492ca 100644
 --- a/SurrealEngine/RenderDevice/Vulkan/CommandBufferManager.cpp
 +++ b/SurrealEngine/RenderDevice/Vulkan/CommandBufferManager.cpp
-@@ -29,11 +29,13 @@ CommandBufferManager::CommandBufferManager(VulkanRenderDevice* renderer) : rende
+@@ -1,6 +1,7 @@
+ 
+ #include "Precomp.h"
+ #include "CommandBufferManager.h"
++#include "KWProf.h"
+ #include "VulkanRenderDevice.h"
+ #include <surrealgpu/vulkanswapchain.h>
+ 
+@@ -29,11 +30,13 @@ CommandBufferManager::CommandBufferManager(VulkanRenderDevice* renderer) : rende
  
  CommandBufferManager::~CommandBufferManager()
  {
@@ -2731,7 +2739,7 @@ index 118f3de3..581e5d7d 100644
  	renderer->Uploads->SubmitUploads();
  
  	if (TransferCommands)
-@@ -55,8 +57,9 @@ void CommandBufferManager::WaitForTransfer()
+@@ -55,8 +58,9 @@ void CommandBufferManager::WaitForTransfer()
  	}
  }
  
@@ -2742,7 +2750,7 @@ index 118f3de3..581e5d7d 100644
  	renderer->Uploads->SubmitUploads();
  
  	if (present)
-@@ -66,22 +69,37 @@ void CommandBufferManager::SubmitCommands(bool present, int presentWidth, int pr
+@@ -66,22 +70,37 @@ void CommandBufferManager::SubmitCommands(bool present, int presentWidth, int pr
  			UsingVsync = renderer->UseVSync;
  			UsingHdr = renderer->Hdr;
  			renderer->Framebuffers->DestroySwapChainFramebuffers();
@@ -2791,7 +2799,7 @@ index 118f3de3..581e5d7d 100644
  		}
  	}
  
-@@ -119,6 +137,17 @@ void CommandBufferManager::SubmitCommands(bool present, int presentWidth, int pr
+@@ -119,6 +138,17 @@ void CommandBufferManager::SubmitCommands(bool present, int presentWidth, int pr
  		SwapChain->QueuePresent(PresentImageIndex, RenderFinishedSemaphores[PresentImageIndex].get());
  	}
  
@@ -2809,7 +2817,7 @@ index 118f3de3..581e5d7d 100644
  	VkResult result = vkWaitForFences(renderer->Device.get()->device, 1, &RenderFinishedFence->fence, VK_TRUE, std::numeric_limits<uint64_t>::max());
  	if (result != VK_SUCCESS)
  		throw std::runtime_error("vkWaitForFences failed");
-@@ -129,10 +158,36 @@ void CommandBufferManager::SubmitCommands(bool present, int presentWidth, int pr
+@@ -129,10 +159,41 @@ void CommandBufferManager::SubmitCommands(bool present, int presentWidth, int pr
  	DrawCommands.reset();
  	TransferCommands.reset();
  	DeleteFrameObjects();
@@ -2824,7 +2832,12 @@ index 118f3de3..581e5d7d 100644
 +		return;
 +	FramePending = false;
 +
-+	VkResult result = vkWaitForFences(renderer->Device.get()->device, 1, &RenderFinishedFence->fence, VK_TRUE, std::numeric_limits<uint64_t>::max());
++	VkResult result;
++	{
++		// Its own entry in the performance log: the wait is the GPU's time, not the time of the phase that happens to draw first
++		KWProf::Scope prof_(KWProf::GpuWait);
++		result = vkWaitForFences(renderer->Device.get()->device, 1, &RenderFinishedFence->fence, VK_TRUE, std::numeric_limits<uint64_t>::max());
++	}
 +	if (result != VK_SUCCESS)
 +		throw std::runtime_error("vkWaitForFences failed");
 +	result = vkResetFences(renderer->Device.get()->device, 1, &RenderFinishedFence->fence);
@@ -2846,7 +2859,7 @@ index 118f3de3..581e5d7d 100644
  	if (!TransferCommands)
  	{
  		TransferCommands = CommandPool->createBuffer();
-@@ -145,8 +200,11 @@ VulkanCommandBuffer* CommandBufferManager::GetDrawCommands()
+@@ -145,8 +206,11 @@ VulkanCommandBuffer* CommandBufferManager::GetDrawCommands()
  {
  	if (!DrawCommands)
  	{
@@ -3144,7 +3157,7 @@ index 681fb558..aa399fbc 100644
  
  				outColor = clamp(outColor, 0.0, 1.0);
 diff --git a/SurrealEngine/RenderDevice/Vulkan/RenderPassManager.cpp b/SurrealEngine/RenderDevice/Vulkan/RenderPassManager.cpp
-index 03245edd..015a370d 100644
+index 03245edd..00de42ef 100644
 --- a/SurrealEngine/RenderDevice/Vulkan/RenderPassManager.cpp
 +++ b/SurrealEngine/RenderDevice/Vulkan/RenderPassManager.cpp
 @@ -23,7 +23,7 @@ RenderPassManager::~RenderPassManager()
@@ -3156,6 +3169,136 @@ index 03245edd..015a370d 100644
  		.AddPushConstantRange(VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(ScenePushConstants))
  		.DebugName("SceneBindlessPipelineLayout")
  		.Create(renderer->Device.get());
+@@ -273,67 +273,74 @@ void RenderPassManager::CreatePipelines()
+ 
+ void RenderPassManager::CreateRenderPass()
+ {
+-	Scene.RenderPass = RenderPassBuilder()
+-		.AddAttachment(
+-			VK_FORMAT_R16G16B16A16_SFLOAT,
+-			renderer->Textures->Scene->SceneSamples,
+-			VK_ATTACHMENT_LOAD_OP_CLEAR,
+-			VK_ATTACHMENT_STORE_OP_STORE,
+-			VK_IMAGE_LAYOUT_UNDEFINED,
+-			VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
+-		.AddAttachment(
+-			VK_FORMAT_R32_UINT,
+-			renderer->Textures->Scene->SceneSamples,
+-			VK_ATTACHMENT_LOAD_OP_CLEAR,
+-			VK_ATTACHMENT_STORE_OP_STORE,
+-			VK_IMAGE_LAYOUT_UNDEFINED,
+-			VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
+-		.AddDepthStencilAttachment(
+-			VK_FORMAT_D32_SFLOAT,
+-			renderer->Textures->Scene->SceneSamples,
+-			VK_ATTACHMENT_LOAD_OP_CLEAR,
+-			VK_ATTACHMENT_STORE_OP_STORE,
+-			VK_ATTACHMENT_LOAD_OP_DONT_CARE,
+-			VK_ATTACHMENT_STORE_OP_DONT_CARE,
+-			VK_IMAGE_LAYOUT_UNDEFINED,
+-			VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL)
+-		.AddSubpass()
+-		.AddSubpassColorAttachmentRef(0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
+-		.AddSubpassColorAttachmentRef(1, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
+-		.AddSubpassDepthStencilAttachmentRef(2, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL)
+-		.DebugName("SceneRenderPass")
+-		.Create(renderer->Device.get());
++	// Three passes for the scene, the same but for what they load and keep (so one framebuffer and one set of pipelines):
++	//   RenderPass          the whole frame in one pass. With multisampling the colour is resolved into PPImage[0] by the
++	//                       pass itself and no sample, depth or hit value is written to memory: on a tile-based GPU the
++	//                       samples never leave the tile (they cost 64 bytes a pixel to write out, and a second read to resolve).
++	//   RenderPassStore     the same, keeping everything: a frame that is cut in two, or whose hit buffer is read.
++	//   RenderPassContinue  the rest of a frame that was cut in two.
++	VkSampleCountFlagBits samples = renderer->Textures->Scene->SceneSamples;
++	bool resolve = renderer->Textures->Scene->ResolveInPass;
++
++	auto create = [&](bool load, bool store, const char* name)
++	{
++		VkAttachmentLoadOp loadOp = load ? VK_ATTACHMENT_LOAD_OP_LOAD : VK_ATTACHMENT_LOAD_OP_CLEAR;
++		VkAttachmentStoreOp storeOp = store ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE;
++		VkImageLayout colorInitial = load ? VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED;
++		VkImageLayout depthInitial = load ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED;
+ 
+-	Scene.RenderPassContinue = RenderPassBuilder()
+-		.AddAttachment(
++		RenderPassBuilder builder;
++		builder.AddAttachment(
+ 			VK_FORMAT_R16G16B16A16_SFLOAT,
+-			renderer->Textures->Scene->SceneSamples,
+-			VK_ATTACHMENT_LOAD_OP_LOAD,
+-			VK_ATTACHMENT_STORE_OP_STORE,
+-			VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+-			VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
+-		.AddAttachment(
++			samples,
++			loadOp,
++			// Without the resolve the colour is what the frame is copied from
++			resolve ? storeOp : VK_ATTACHMENT_STORE_OP_STORE,
++			colorInitial,
++			VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
++		builder.AddAttachment(
+ 			VK_FORMAT_R32_UINT,
+-			renderer->Textures->Scene->SceneSamples,
+-			VK_ATTACHMENT_LOAD_OP_LOAD,
+-			VK_ATTACHMENT_STORE_OP_STORE,
+-			VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+-			VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
+-		.AddDepthStencilAttachment(
++			samples,
++			loadOp,
++			storeOp,
++			colorInitial,
++			VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
++		builder.AddDepthStencilAttachment(
+ 			VK_FORMAT_D32_SFLOAT,
+-			renderer->Textures->Scene->SceneSamples,
+-			VK_ATTACHMENT_LOAD_OP_LOAD,
+-			VK_ATTACHMENT_STORE_OP_STORE,
++			samples,
++			loadOp,
++			storeOp,
+ 			VK_ATTACHMENT_LOAD_OP_DONT_CARE,
+ 			VK_ATTACHMENT_STORE_OP_DONT_CARE,
+-			VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+-			VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL)
+-		.AddSubpass()
+-		.AddSubpassColorAttachmentRef(0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
+-		.AddSubpassColorAttachmentRef(1, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
+-		.AddSubpassDepthStencilAttachmentRef(2, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL)
+-		.DebugName("SceneRenderPassContinue")
+-		.Create(renderer->Device.get());
++			depthInitial,
++			VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
++		if (resolve)
++		{
++			builder.AddAttachment(
++				VK_FORMAT_R16G16B16A16_SFLOAT,
++				VK_SAMPLE_COUNT_1_BIT,
++				VK_ATTACHMENT_LOAD_OP_DONT_CARE,
++				VK_ATTACHMENT_STORE_OP_STORE,
++				VK_IMAGE_LAYOUT_UNDEFINED,
++				VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
++		}
++		builder.AddSubpass();
++		builder.AddSubpassColorAttachmentRef(0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
++		builder.AddSubpassColorAttachmentRef(1, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
++		builder.AddSubpassDepthStencilAttachmentRef(2, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
++		if (resolve)
++		{
++			builder.AddSubpassResolveAttachmentRef(3, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
++			builder.AddSubpassResolveAttachmentRef(VK_ATTACHMENT_UNUSED, VK_IMAGE_LAYOUT_UNDEFINED);
++		}
++		builder.DebugName(name);
++		return builder.Create(renderer->Device.get());
++	};
++
++	// Without the resolve nothing changes from before: everything is kept
++	Scene.RenderPass = create(false, !resolve, "SceneRenderPass");
++	Scene.RenderPassStore = create(false, true, "SceneRenderPassStore");
++	Scene.RenderPassContinue = create(true, true, "SceneRenderPassContinue");
+ }
+ 
+ void RenderPassManager::CreatePresentRenderPass()
 diff --git a/SurrealEngine/RenderDevice/Vulkan/ShaderManager.cpp b/SurrealEngine/RenderDevice/Vulkan/ShaderManager.cpp
 index 940c2285..1372f6e3 100644
 --- a/SurrealEngine/RenderDevice/Vulkan/ShaderManager.cpp
@@ -3417,7 +3560,7 @@ index 4d7dcaff..7f0a3be6 100644
  	{
  		renderer->Commands->WaitForTransfer();
 diff --git a/SurrealEngine/RenderDevice/Vulkan/VulkanRenderDevice.cpp b/SurrealEngine/RenderDevice/Vulkan/VulkanRenderDevice.cpp
-index 0c7b3bb7..fbcf66af 100644
+index 0c7b3bb7..3e1432b4 100644
 --- a/SurrealEngine/RenderDevice/Vulkan/VulkanRenderDevice.cpp
 +++ b/SurrealEngine/RenderDevice/Vulkan/VulkanRenderDevice.cpp
 @@ -10,6 +10,9 @@
@@ -3440,7 +3583,7 @@ index 0c7b3bb7..fbcf66af 100644
  		deviceBuilder.RequireExtension(VK_KHR_SAMPLER_MIRROR_CLAMP_TO_EDGE_EXTENSION_NAME);
  		deviceBuilder.SelectDevice(VkDeviceIndex);
  		Device = deviceBuilder.Create(surface->Instance);
-@@ -41,8 +45,16 @@ VulkanRenderDevice::VulkanRenderDevice(Widget* InViewport)
+@@ -41,8 +45,21 @@ VulkanRenderDevice::VulkanRenderDevice(Widget* InViewport)
  			Device->EnabledFeatures.DescriptorIndexing.runtimeDescriptorArray &&
  			Device->EnabledFeatures.DescriptorIndexing.shaderSampledImageArrayNonUniformIndexing;
  
@@ -3450,24 +3593,30 @@ index 0c7b3bb7..fbcf66af 100644
 +		// Testing aid: this file forces the path for GPUs without bindless textures.
 +		if (access((std::string(getenv("FLIPENDO_ROOT") ? getenv("FLIPENDO_ROOT") : "/sdcard/FlipendoHP") + "/no_bindless.txt").c_str(), F_OK) == 0)
 +			supportsBindless = false;
++		// Testing aid: this file brings back the multisample resolve as a copy after the scene pass, to compare speeds.
++		if (access((std::string(getenv("FLIPENDO_ROOT") ? getenv("FLIPENDO_ROOT") : "/sdcard/FlipendoHP") + "/vk_old_resolve.txt").c_str(), F_OK) == 0)
++			ResolveInPass = false;
 +		// Testing aid: this file makes Vulkan fail like Qualcomm's driver does, to try the switch to OpenGL ES.
 +		if (access((std::string(getenv("FLIPENDO_ROOT") ? getenv("FLIPENDO_ROOT") : "/sdcard/FlipendoHP") + "/fail_vulkan.txt").c_str(), F_OK) == 0)
 +			throw std::runtime_error("Could not create graphics pipeline (fail_vulkan.txt): vkResult -13");
 +#endif
 +		// Without descriptor indexing (older Mali): textures are bound four at a time per draw instead.
 +		Bindless = supportsBindless;
++		if (getenv("FLIPENDO_VK_OLD_RESOLVE"))
++			ResolveInPass = false;
  
  		Commands.reset(new CommandBufferManager(this));
  		Samplers.reset(new SamplerManager(this));
-@@ -73,6 +85,7 @@ VulkanRenderDevice::VulkanRenderDevice(Widget* InViewport)
+@@ -73,6 +90,8 @@ VulkanRenderDevice::VulkanRenderDevice(Widget* InViewport)
  		LogMessage(std::string("Vulkan device: ") + props.deviceName);
  		LogMessage("Vulkan device type: " + deviceType);
  		LogMessage("Vulkan version: " + apiVersion + " (api) " + driverVersion + " (driver)");
++		LogMessage(std::string("Multisample resolve: ") + (ResolveInPass ? "in the scene pass" : "a copy after the scene pass"));
 +		LogMessage(std::string("Bindless textures: ") + (Bindless ? "yes" : "no, textures are bound four at a time") + " (partiallyBound " + std::to_string(Device->EnabledFeatures.DescriptorIndexing.descriptorBindingPartiallyBound) + ", runtimeArray " + std::to_string(Device->EnabledFeatures.DescriptorIndexing.runtimeDescriptorArray) + ", nonUniformIndexing " + std::to_string(Device->EnabledFeatures.DescriptorIndexing.shaderSampledImageArrayNonUniformIndexing) + ")");
  	}
  	catch (const std::exception& e)
  	{
-@@ -108,11 +121,13 @@ void VulkanError(const char* text)
+@@ -108,11 +127,13 @@ void VulkanError(const char* text)
  	throw std::runtime_error(text);
  }
  
@@ -3483,7 +3632,37 @@ index 0c7b3bb7..fbcf66af 100644
  
  	Batch.SceneIndexStart = 0;
  	SceneVertexPos = 0;
-@@ -178,6 +193,20 @@ void VulkanRenderDevice::Lock(vec4 InFlashScale, vec4 InFlashFog, vec4 ScreenCle
+@@ -144,14 +165,7 @@ void VulkanRenderDevice::Flush(bool AllowPrecache)
+ 			.AddImage(Textures->Scene->DepthBuffer.get(), VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, srcDepthAccess, dstDepthAccess, VK_IMAGE_ASPECT_DEPTH_BIT)
+ 			.Execute(cmdbuffer, srcStages, dstStages);
+ 
+-		RenderPassBegin()
+-			.RenderPass(RenderPasses->Scene.RenderPassContinue.get())
+-			.Framebuffer(Framebuffers->SceneFramebuffer.get())
+-			.RenderArea(0, 0, Textures->Scene->Width, Textures->Scene->Height)
+-			.AddClearColor(0.0f, 0.0f, 0.0f, 0.0f)
+-			.AddClearColor(0.0f, 0.0f, 0.0f, 0.0f)
+-			.AddClearDepthStencil(1.0f, 0)
+-			.Execute(cmdbuffer);
++		BeginSceneContinue(cmdbuffer);
+ 
+ 		VkBuffer vertexBuffers[] = { Buffers->SceneVertexBuffer->buffer };
+ 		VkDeviceSize offsets[] = { 0 };
+@@ -171,6 +185,13 @@ void VulkanRenderDevice::Lock(vec4 InFlashScale, vec4 InFlashFog, vec4 ScreenCle
+ {
+ 	HitData = InHitData;
+ 	HitSize = InHitSize;
++#ifdef __ANDROID__
++	// The game never asks for hits (the editor does), and here the hit buffer cannot be read back (SceneTextures)
++	if (HitData && HitSize)
++		*HitSize = 0;
++	HitData = nullptr;
++	HitSize = nullptr;
++#endif
+ 
+ 	FlashScale = InFlashScale;
+ 	FlashFog = InFlashFog;
+@@ -178,6 +199,20 @@ void VulkanRenderDevice::Lock(vec4 InFlashScale, vec4 InFlashFog, vec4 ScreenCle
  	pushconstants.hitIndex = 0;
  	ForceHitIndex = -1;
  
@@ -3504,7 +3683,7 @@ index 0c7b3bb7..fbcf66af 100644
  	// If frame textures no longer match the window or user settings, recreate them along with the swap chain
  	if (!Textures->Scene || Textures->Scene->Width != Viewport->GetNativePixelWidth() || Textures->Scene->Height != Viewport->GetNativePixelHeight() ||Textures->Scene->Multisample != GetSettingsMultisample())
  	{
-@@ -190,7 +219,7 @@ void VulkanRenderDevice::Lock(vec4 InFlashScale, vec4 InFlashFog, vec4 ScreenCle
+@@ -190,7 +225,7 @@ void VulkanRenderDevice::Lock(vec4 InFlashScale, vec4 InFlashFog, vec4 ScreenCle
  		DescriptorSets->UpdateFrameDescriptors();
  	}
  
@@ -3513,16 +3692,60 @@ index 0c7b3bb7..fbcf66af 100644
  
  	// Special thanks to Khronos and AMD for making this absolute hell to use.
  	VkAccessFlags srcColorAccess = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_COLOR_ATTACHMENT_READ_BIT;
-@@ -219,8 +248,6 @@ void VulkanRenderDevice::Lock(vec4 InFlashScale, vec4 InFlashFog, vec4 ScreenCle
+@@ -206,8 +241,13 @@ void VulkanRenderDevice::Lock(vec4 InFlashScale, vec4 InFlashFog, vec4 ScreenCle
+ 		.AddImage(Textures->Scene->DepthBuffer.get(), VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, srcDepthAccess, dstDepthAccess, VK_IMAGE_ASPECT_DEPTH_BIT)
+ 		.Execute(cmdbuffer, srcStages, dstStages);
+ 
++	// Kept for a frame whose hit buffer is read, and for the frames after one that was cut in two
++	SceneKept = !Textures->Scene->ResolveInPass || HitData || KeepSceneFrames > 0;
++	if (KeepSceneFrames > 0)
++		KeepSceneFrames--;
++
+ 	RenderPassBegin()
+-		.RenderPass(RenderPasses->Scene.RenderPass.get())
++		.RenderPass(SceneKept ? RenderPasses->Scene.RenderPassStore.get() : RenderPasses->Scene.RenderPass.get())
+ 		.Framebuffer(Framebuffers->SceneFramebuffer.get())
+ 		.RenderArea(0, 0, Textures->Scene->Width, Textures->Scene->Height)
+ 		.AddClearColor(ScreenClear.x, ScreenClear.y, ScreenClear.z, ScreenClear.w)
+@@ -219,8 +259,23 @@ void VulkanRenderDevice::Lock(vec4 InFlashScale, vec4 InFlashFog, vec4 ScreenCle
  	VkDeviceSize offsets[] = { 0 };
  	cmdbuffer->bindVertexBuffers(0, 1, vertexBuffers, offsets);
  	cmdbuffer->bindIndexBuffer(Buffers->SceneIndexBuffer->buffer, 0, VK_INDEX_TYPE_UINT32);
--
++}
+ 
 -	IsLocked = true;
++// The scene pass again after a frame was cut in two (submitted half way). The first half is loaded back if its pass kept it.
++// A pass that kept nothing has lost it: the rest of this one frame is drawn on a cleared picture, and the next frames keep
++// theirs, as a frame that was cut is usually followed by more of them.
++void VulkanRenderDevice::BeginSceneContinue(VulkanCommandBuffer* cmdbuffer)
++{
++	RenderPassBegin()
++		.RenderPass(SceneKept ? RenderPasses->Scene.RenderPassContinue.get() : RenderPasses->Scene.RenderPassStore.get())
++		.Framebuffer(Framebuffers->SceneFramebuffer.get())
++		.RenderArea(0, 0, Textures->Scene->Width, Textures->Scene->Height)
++		.AddClearColor(LockClear.x, LockClear.y, LockClear.z, LockClear.w)
++		.AddClearColor(0.0f, 0.0f, 0.0f, 0.0f)
++		.AddClearDepthStencil(1.0f, 0)
++		.Execute(cmdbuffer);
++	SceneKept = true;
++	KeepSceneFrames = 2;
  }
  
  void VulkanRenderDevice::FlushDrawBatchAndWait()
-@@ -271,12 +298,13 @@ void VulkanRenderDevice::Unlock(bool Blit)
+@@ -244,11 +299,7 @@ void VulkanRenderDevice::FlushDrawBatchAndWait()
+ 		.AddImage(Textures->Scene->DepthBuffer.get(), VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, srcDepthAccess, dstDepthAccess, VK_IMAGE_ASPECT_DEPTH_BIT)
+ 		.Execute(drawcommands, srcStages, dstStages);
+ 
+-	RenderPassBegin()
+-		.RenderPass(RenderPasses->Scene.RenderPassContinue.get())
+-		.Framebuffer(Framebuffers->SceneFramebuffer.get())
+-		.RenderArea(0, 0, Textures->Scene->Width, Textures->Scene->Height)
+-		.Execute(drawcommands);
++	BeginSceneContinue(drawcommands);
+ 
+ 	VkBuffer vertexBuffers[] = { Buffers->SceneVertexBuffer->buffer };
+ 	VkDeviceSize offsets[] = { 0 };
+@@ -271,12 +322,13 @@ void VulkanRenderDevice::Unlock(bool Blit)
  	int windowWidth = Viewport->GetNativePixelWidth();
  	int windowHeight = Viewport->GetNativePixelHeight();
  
@@ -3537,7 +3760,7 @@ index 0c7b3bb7..fbcf66af 100644
  		DescriptorSets->ClearCache();
  		Textures->ClearAllBindlessIndexes();
  		Samplers->CreateSceneSamplers();
-@@ -284,6 +312,7 @@ void VulkanRenderDevice::Unlock(bool Blit)
+@@ -284,6 +336,7 @@ void VulkanRenderDevice::Unlock(bool Blit)
  
  	if (HitData)
  	{
@@ -3545,7 +3768,7 @@ index 0c7b3bb7..fbcf66af 100644
  		// Look for the last hit
  		int width = HitWidth;
  		int height = HitHeight;
-@@ -333,9 +362,41 @@ bool VulkanRenderDevice::SupportsTextureFormat(TextureFormat Format)
+@@ -333,9 +386,41 @@ bool VulkanRenderDevice::SupportsTextureFormat(TextureFormat Format)
  
  void VulkanRenderDevice::UpdateTextureRect(TextureInfo& Info, int U, int V, int UL, int VL)
  {
@@ -3587,7 +3810,7 @@ index 0c7b3bb7..fbcf66af 100644
  void VulkanRenderDevice::DrawBatch(VulkanCommandBuffer* cmdbuffer)
  {
  	size_t icount = SceneIndexPos - Batch.SceneIndexStart;
-@@ -350,7 +411,15 @@ void VulkanRenderDevice::DrawBatch(VulkanCommandBuffer* cmdbuffer)
+@@ -350,7 +435,15 @@ void VulkanRenderDevice::DrawBatch(VulkanCommandBuffer* cmdbuffer)
  
  		auto layout = RenderPasses->Scene.BindlessPipelineLayout.get();
  		cmdbuffer->bindPipeline(VK_PIPELINE_BIND_POINT_GRAPHICS, Batch.Pipeline->Pipeline.get());
@@ -3604,7 +3827,7 @@ index 0c7b3bb7..fbcf66af 100644
  		cmdbuffer->pushConstants(layout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(ScenePushConstants), &pushconstants);
  		cmdbuffer->setBlendConstants(Batch.BlendConstants);
  		cmdbuffer->drawIndexed((uint32_t)icount, 1, (uint32_t)Batch.SceneIndexStart, 0, 0);
-@@ -361,6 +430,7 @@ void VulkanRenderDevice::DrawBatch(VulkanCommandBuffer* cmdbuffer)
+@@ -361,6 +454,7 @@ void VulkanRenderDevice::DrawBatch(VulkanCommandBuffer* cmdbuffer)
  
  void VulkanRenderDevice::DrawComplexSurface(SceneNode* Frame, SurfaceInfo& Surface, SurfaceFacet& Facet)
  {
@@ -3612,7 +3835,7 @@ index 0c7b3bb7..fbcf66af 100644
  	if (Facet.VertexCount < 3)
  		return;
  
-@@ -414,7 +484,7 @@ void VulkanRenderDevice::DrawComplexSurface(SceneNode* Frame, SurfaceInfo& Surfa
+@@ -414,7 +508,7 @@ void VulkanRenderDevice::DrawComplexSurface(SceneNode* Frame, SurfaceInfo& Surfa
  	SetPipeline(RenderPasses->GetPipeline(PolyFlags));
  
  	ivec4 textureBinds = GetTextureIndexes(PolyFlags, tex, lightmap, macrotex, detailtex);
@@ -3621,7 +3844,7 @@ index 0c7b3bb7..fbcf66af 100644
  
  	auto pts = Facet.Vertices;
  	uint32_t vcount = Facet.VertexCount;
-@@ -465,6 +535,7 @@ void VulkanRenderDevice::DrawComplexSurface(SceneNode* Frame, SurfaceInfo& Surfa
+@@ -465,6 +559,7 @@ void VulkanRenderDevice::DrawComplexSurface(SceneNode* Frame, SurfaceInfo& Surfa
  
  void VulkanRenderDevice::DrawGouraudPolygon(SceneNode* Frame, TextureInfo& Info, const GouraudVertex* Pts, int NumPts, uint32_t PolyFlags)
  {
@@ -3629,7 +3852,7 @@ index 0c7b3bb7..fbcf66af 100644
  	if (NumPts < 3) return; // This can apparently happen!!
  
  	PolyFlags = ApplyPrecedenceRules(PolyFlags);
-@@ -534,7 +605,7 @@ void VulkanRenderDevice::DrawGouraudPolygon(SceneNode* Frame, TextureInfo& Info,
+@@ -534,7 +629,7 @@ void VulkanRenderDevice::DrawGouraudPolygon(SceneNode* Frame, TextureInfo& Info,
  				vertex->Color.r = P->Light.x;
  				vertex->Color.g = P->Light.y;
  				vertex->Color.b = P->Light.z;
@@ -3638,7 +3861,7 @@ index 0c7b3bb7..fbcf66af 100644
  				vertex->TextureBinds = textureBinds;
  				vertex++;
  			}
-@@ -557,6 +628,7 @@ void VulkanRenderDevice::DrawGouraudPolygon(SceneNode* Frame, TextureInfo& Info,
+@@ -557,6 +652,7 @@ void VulkanRenderDevice::DrawGouraudPolygon(SceneNode* Frame, TextureInfo& Info,
  
  void VulkanRenderDevice::DrawTile(SceneNode* Frame, TextureInfo& Info, float X, float Y, float XL, float YL, float U, float V, float UL, float VL, float Z, vec4 Color, vec4 Fog, uint32_t PolyFlags)
  {
@@ -3646,7 +3869,7 @@ index 0c7b3bb7..fbcf66af 100644
  	PolyFlags = ApplyPrecedenceRules(PolyFlags);
  
  	if (PolyFlags == PF_SubpixelFont)
-@@ -644,6 +716,7 @@ vec4 VulkanRenderDevice::ApplyInverseGamma(vec4 color)
+@@ -644,6 +740,7 @@ vec4 VulkanRenderDevice::ApplyInverseGamma(vec4 color)
  
  void VulkanRenderDevice::Draw3DLine(SceneNode* Frame, vec4 Color, uint32_t LineFlags, vec3 P1, vec3 P2)
  {
@@ -3654,7 +3877,7 @@ index 0c7b3bb7..fbcf66af 100644
  	if (IsOrtho)
  	{
  		P1.x = (P1.x) / Frame->Zoom + Frame->FX2;
-@@ -689,6 +762,7 @@ void VulkanRenderDevice::Draw3DLine(SceneNode* Frame, vec4 Color, uint32_t LineF
+@@ -689,6 +786,7 @@ void VulkanRenderDevice::Draw3DLine(SceneNode* Frame, vec4 Color, uint32_t LineF
  
  void VulkanRenderDevice::Draw2DLine(SceneNode* Frame, vec4 Color, uint32_t LineFlags, vec3 P1, vec3 P2)
  {
@@ -3662,7 +3885,7 @@ index 0c7b3bb7..fbcf66af 100644
  	bool occlude = !!(LineFlags & LINE_DepthCued);
  	SetPipeline(RenderPasses->GetLinePipeline(occlude));
  	ivec4 textureBinds = GetTextureIndexes(PF_Highlighted, nullptr);
-@@ -713,6 +787,7 @@ void VulkanRenderDevice::Draw2DLine(SceneNode* Frame, vec4 Color, uint32_t LineF
+@@ -713,6 +811,7 @@ void VulkanRenderDevice::Draw2DLine(SceneNode* Frame, vec4 Color, uint32_t LineF
  
  void VulkanRenderDevice::Draw2DPoint(SceneNode* Frame, vec4 Color, uint32_t LineFlags, float X1, float Y1, float X2, float Y2, float Z)
  {
@@ -3670,7 +3893,7 @@ index 0c7b3bb7..fbcf66af 100644
  	bool occlude = !!(LineFlags & LINE_DepthCued);
  	SetPipeline(RenderPasses->GetPointPipeline(occlude));
  	ivec4 textureBinds = GetTextureIndexes(PF_Highlighted, nullptr);
-@@ -743,6 +818,7 @@ void VulkanRenderDevice::Draw2DPoint(SceneNode* Frame, vec4 Color, uint32_t Line
+@@ -743,6 +842,7 @@ void VulkanRenderDevice::Draw2DPoint(SceneNode* Frame, vec4 Color, uint32_t Line
  
  void VulkanRenderDevice::ClearZ()
  {
@@ -3678,7 +3901,7 @@ index 0c7b3bb7..fbcf66af 100644
  	DrawBatch(Commands->GetDrawCommands());
  
  	VkClearAttachment attachment = {};
-@@ -798,6 +874,7 @@ void VulkanRenderDevice::SetHitLocation()
+@@ -798,6 +898,7 @@ void VulkanRenderDevice::SetHitLocation()
  
  void VulkanRenderDevice::ReadPixels(TextureColor* Pixels)
  {
@@ -3686,7 +3909,7 @@ index 0c7b3bb7..fbcf66af 100644
  	auto cmdbuffer = Commands->GetDrawCommands();
  
  	DrawBatch(cmdbuffer);
-@@ -923,6 +1000,7 @@ void VulkanRenderDevice::ReadPixels(TextureColor* Pixels)
+@@ -923,6 +1024,7 @@ void VulkanRenderDevice::ReadPixels(TextureColor* Pixels)
  
  void VulkanRenderDevice::EndFlash()
  {
@@ -3694,7 +3917,7 @@ index 0c7b3bb7..fbcf66af 100644
  	if (FlashScale != vec4(0.5f, 0.5f, 0.5f, 0.0f) || FlashFog != vec4(0.0f, 0.0f, 0.0f, 0.0f))
  	{
  		vec4 color(FlashFog.x, FlashFog.y, FlashFog.z, 1.0f - std::min(FlashScale.x * 2.0f, 1.0f));
-@@ -966,6 +1044,7 @@ void VulkanRenderDevice::EndFlash()
+@@ -966,6 +1068,7 @@ void VulkanRenderDevice::EndFlash()
  
  void VulkanRenderDevice::SetSceneNode(SceneNode* Frame)
  {
@@ -3702,7 +3925,7 @@ index 0c7b3bb7..fbcf66af 100644
  	auto commands = Commands->GetDrawCommands();
  	DrawBatch(commands);
  
-@@ -996,12 +1075,14 @@ void VulkanRenderDevice::SetSceneNode(SceneNode* Frame)
+@@ -996,12 +1099,14 @@ void VulkanRenderDevice::SetSceneNode(SceneNode* Frame)
  
  void VulkanRenderDevice::PrecacheTexture(TextureInfo& Info, uint32_t PolyFlags)
  {
@@ -3717,7 +3940,98 @@ index 0c7b3bb7..fbcf66af 100644
  	DescriptorSets->ClearCache();
  	Textures->ClearCache();
  	Uploads->ClearCache();
-@@ -1437,3 +1518,16 @@ void VulkanRenderDevice::DrawPresentTexture(int width, int height)
+@@ -1012,14 +1117,22 @@ void VulkanRenderDevice::BlitSceneToPostprocess()
+ 	auto buffers = Textures->Scene.get();
+ 	auto cmdbuffer = Commands->GetDrawCommands();
+ 
++	// The scene pass resolved the colour into PPImage[0] itself and left it ready to be read: only the hit buffer is left
++	bool colorDone = buffers->ResolveInPass;
++	if (colorDone && !HitData)
++		return;
++
+ 	PipelineBarrier barrer0;
+ 	VkPipelineStageFlags srcStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+-	barrer0.AddImage(
+-		buffers->ColorBuffer.get(),
+-		VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+-		VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+-		VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+-		VK_ACCESS_TRANSFER_READ_BIT);
++	if (!colorDone)
++	{
++		barrer0.AddImage(
++			buffers->ColorBuffer.get(),
++			VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
++			VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
++			VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
++			VK_ACCESS_TRANSFER_READ_BIT);
++	}
+ 	if (HitData)
+ 	{
+ 		barrer0.AddImage(
+@@ -1036,12 +1149,15 @@ void VulkanRenderDevice::BlitSceneToPostprocess()
+ 			VK_ACCESS_TRANSFER_WRITE_BIT);
+ 		srcStageMask |= VK_ACCESS_TRANSFER_WRITE_BIT;
+ 	}
+-	barrer0.AddImage(
+-		buffers->PPImage[0].get(),
+-		VK_IMAGE_LAYOUT_UNDEFINED,
+-		VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+-		VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+-		VK_ACCESS_TRANSFER_WRITE_BIT);
++	if (!colorDone)
++	{
++		barrer0.AddImage(
++			buffers->PPImage[0].get(),
++			VK_IMAGE_LAYOUT_UNDEFINED,
++			VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
++			VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
++			VK_ACCESS_TRANSFER_WRITE_BIT);
++	}
+ 	barrer0.Execute(
+ 		Commands->GetDrawCommands(),
+ 		srcStageMask,
+@@ -1055,10 +1171,13 @@ void VulkanRenderDevice::BlitSceneToPostprocess()
+ 		resolve.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+ 		resolve.dstSubresource.layerCount = 1;
+ 		resolve.extent = { (uint32_t)buffers->ColorBuffer->width, (uint32_t)buffers->ColorBuffer->height, 1 };
+-		cmdbuffer->resolveImage(
+-			buffers->ColorBuffer->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+-			buffers->PPImage[0]->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+-			1, &resolve);
++		if (!colorDone)
++		{
++			cmdbuffer->resolveImage(
++				buffers->ColorBuffer->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
++				buffers->PPImage[0]->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
++				1, &resolve);
++		}
+ 		if (HitData)
+ 		{
+ 			cmdbuffer->resolveImage(
+@@ -1099,12 +1218,15 @@ void VulkanRenderDevice::BlitSceneToPostprocess()
+ 	}
+ 
+ 	PipelineBarrier barrier1;
+-	barrier1.AddImage(
+-		buffers->PPImage[0].get(),
+-		VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+-		VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+-		VK_ACCESS_TRANSFER_WRITE_BIT,
+-		VK_ACCESS_SHADER_READ_BIT);
++	if (!colorDone)
++	{
++		barrier1.AddImage(
++			buffers->PPImage[0].get(),
++			VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
++			VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
++			VK_ACCESS_TRANSFER_WRITE_BIT,
++			VK_ACCESS_SHADER_READ_BIT);
++	}
+ 	if (HitData)
+ 	{
+ 		barrier1.AddImage(
+@@ -1437,3 +1559,16 @@ void VulkanRenderDevice::DrawPresentTexture(int width, int height)
  		.AddImage(Commands->SwapChain->GetImage(Commands->PresentImageIndex), VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, 0)
  		.Execute(cmdbuffer, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT);
  }
@@ -3735,15 +4049,19 @@ index 0c7b3bb7..fbcf66af 100644
 +	return true;
 +}
 diff --git a/SurrealEngine/RenderDevice/Vulkan/VulkanRenderDevice.h b/SurrealEngine/RenderDevice/Vulkan/VulkanRenderDevice.h
-index d84b42bd..59b1706c 100644
+index d84b42bd..89e63efd 100644
 --- a/SurrealEngine/RenderDevice/Vulkan/VulkanRenderDevice.h
 +++ b/SurrealEngine/RenderDevice/Vulkan/VulkanRenderDevice.h
-@@ -61,6 +61,12 @@ public:
+@@ -61,6 +61,16 @@ public:
  
  	int VkDeviceIndex = 0;
  
 +	// False on GPUs without descriptor indexing: textures are then bound four at a time per draw (DescriptorSetManager).
 +	bool Bindless = true;
++
++	// With multisampling the scene pass resolves the colour itself and keeps no samples (RenderPassManager::CreateRenderPass).
++	// Off (FLIPENDO_VK_OLD_RESOLVE, Android: vk_old_resolve.txt in the game folder) is the way before, to compare the two.
++	bool ResolveInPass = true;
 +
 +	// A new VkSurfaceKHR for the window (the old one died with it: the app was in the background); SwapChain must be released first.
 +	bool RecreateSurface(); // false while the window has no native surface (Android, in the background)
@@ -3751,7 +4069,7 @@ index d84b42bd..59b1706c 100644
  	void RunBloomPass();
  	void BloomStep(VulkanCommandBuffer* cmdbuffer, VulkanPipeline* pipeline, VulkanDescriptorSet* input, VulkanFramebuffer* output, int width, int height, const BloomPushConstants &pushconstants);
  	static float ComputeBlurGaussian(float n, float theta);
-@@ -103,6 +109,7 @@ private:
+@@ -103,6 +113,7 @@ private:
  
  	VertexReserveInfo ReserveVertices(size_t vcount, size_t icount)
  	{
@@ -3759,7 +4077,7 @@ index d84b42bd..59b1706c 100644
  		// If buffers are full, flush and wait for room.
  		if (SceneVertexPos + vcount > (size_t)BufferManager::SceneVertexBufferSize || SceneIndexPos + icount > (size_t)BufferManager::SceneIndexBufferSize)
  		{
-@@ -141,7 +148,12 @@ private:
+@@ -141,7 +152,15 @@ private:
  	ivec4 GetTextureIndexes(uint32_t PolyFlags, CachedTexture* tex, bool clamp = false);
  	ivec4 GetTextureIndexes(uint32_t PolyFlags, CachedTexture* tex, CachedTexture* lightmap, CachedTexture* macrotex, CachedTexture* detailtex);
  	void DrawBatch(VulkanCommandBuffer* cmdbuffer);
@@ -3769,11 +4087,14 @@ index d84b42bd..59b1706c 100644
 +	friend class CommandBufferManager;
 +	void BeginSceneCommands(); // the start of the frame Lock asked for, recorded when the first command is
 +	bool LockPending = false;
++	bool SceneKept = true; // this frame's scene pass keeps its samples, depth and hit buffer
++	int KeepSceneFrames = 0; // the next frames keep them too: a frame cut in two is usually followed by more of them
++	void BeginSceneContinue(VulkanCommandBuffer* cmdbuffer); // the scene pass again, after a frame was cut in two
 +	vec4 LockClear = vec4(0.0f);
  
  	vec4 ApplyInverseGamma(vec4 color);
  
-@@ -150,6 +162,7 @@ private:
+@@ -150,6 +169,7 @@ private:
  		size_t SceneIndexStart = 0;
  		PipelineState* Pipeline = nullptr;
  		float BlendConstants[4] = {};
@@ -3781,7 +4102,7 @@ index d84b42bd..59b1706c 100644
  	} Batch;
  
  	ScenePushConstants pushconstants = {};
-@@ -184,11 +197,22 @@ inline void VulkanRenderDevice::SetPipeline(PipelineState* pipeline)
+@@ -184,11 +204,22 @@ inline void VulkanRenderDevice::SetPipeline(PipelineState* pipeline)
  
  inline ivec4 VulkanRenderDevice::GetTextureIndexes(uint32_t PolyFlags, CachedTexture* tex, bool clamp)
  {
@@ -3804,3 +4125,145 @@ index d84b42bd..59b1706c 100644
  	if (DescriptorSets->IsTextureArrayFull())
  	{
  		FlushDrawBatchAndWait();
+diff --git a/SurrealEngine/RenderDevice/Vulkan/RenderPassManager.h b/SurrealEngine/RenderDevice/Vulkan/RenderPassManager.h
+index 3a2bb933..2dc94396 100644
+--- a/SurrealEngine/RenderDevice/Vulkan/RenderPassManager.h
++++ b/SurrealEngine/RenderDevice/Vulkan/RenderPassManager.h
+@@ -36,6 +36,7 @@ public:
+ 	{
+ 		std::unique_ptr<VulkanPipelineLayout> BindlessPipelineLayout;
+ 		std::unique_ptr<VulkanRenderPass> RenderPass;
++		std::unique_ptr<VulkanRenderPass> RenderPassStore; // as RenderPass, for a frame whose samples, depth or hit buffer are needed after it
+ 		std::unique_ptr<VulkanRenderPass> RenderPassContinue;
+ 		PipelineState Pipeline[33];
+ 		PipelineState LinePipeline[2];
+diff --git a/SurrealEngine/RenderDevice/Vulkan/FramebufferManager.cpp b/SurrealEngine/RenderDevice/Vulkan/FramebufferManager.cpp
+index 3098fa6e..efc7ff3f 100644
+--- a/SurrealEngine/RenderDevice/Vulkan/FramebufferManager.cpp
++++ b/SurrealEngine/RenderDevice/Vulkan/FramebufferManager.cpp
+@@ -11,14 +11,16 @@ FramebufferManager::FramebufferManager(VulkanRenderDevice* renderer) : renderer(
+ 
+ void FramebufferManager::CreateSceneFramebuffer()
+ {
+-	SceneFramebuffer = FramebufferBuilder()
+-		.RenderPass(renderer->RenderPasses->Scene.RenderPass.get())
+-		.Size(renderer->Textures->Scene->Width, renderer->Textures->Scene->Height)
+-		.AddAttachment(renderer->Textures->Scene->ColorBufferView.get())
+-		.AddAttachment(renderer->Textures->Scene->HitBufferView.get())
+-		.AddAttachment(renderer->Textures->Scene->DepthBufferView.get())
+-		.DebugName("SceneFramebuffer")
+-		.Create(renderer->Device.get());
++	FramebufferBuilder scene;
++	scene.RenderPass(renderer->RenderPasses->Scene.RenderPass.get());
++	scene.Size(renderer->Textures->Scene->Width, renderer->Textures->Scene->Height);
++	scene.AddAttachment(renderer->Textures->Scene->ColorBufferView.get());
++	scene.AddAttachment(renderer->Textures->Scene->HitBufferView.get());
++	scene.AddAttachment(renderer->Textures->Scene->DepthBufferView.get());
++	if (renderer->Textures->Scene->ResolveInPass)
++		scene.AddAttachment(renderer->Textures->Scene->PPImageView[0].get()); // what the pass resolves the colour into
++	scene.DebugName("SceneFramebuffer");
++	SceneFramebuffer = scene.Create(renderer->Device.get());
+ 
+ 	for (int level = 0; level < NumBloomLevels; level++)
+ 	{
+diff --git a/SurrealEngine/RenderDevice/Vulkan/SceneTextures.h b/SurrealEngine/RenderDevice/Vulkan/SceneTextures.h
+index be44524e..3ace865e 100644
+--- a/SurrealEngine/RenderDevice/Vulkan/SceneTextures.h
++++ b/SurrealEngine/RenderDevice/Vulkan/SceneTextures.h
+@@ -17,6 +17,9 @@ public:
+ 	// Current active multisample setting
+ 	VkSampleCountFlagBits SceneSamples = VK_SAMPLE_COUNT_1_BIT;
+ 
++	// Multisampled, and the scene pass itself resolves the colour into PPImage[0] (RenderPassManager::CreateRenderPass)
++	bool ResolveInPass = false;
++
+ 	// Scene framebuffer color image
+ 	std::unique_ptr<VulkanImage> ColorBuffer;
+ 	std::unique_ptr<VulkanImageView> ColorBufferView;
+diff --git a/SurrealEngine/RenderDevice/Vulkan/SceneTextures.cpp b/SurrealEngine/RenderDevice/Vulkan/SceneTextures.cpp
+index b6912eb8..cb7a19ac 100644
+--- a/SurrealEngine/RenderDevice/Vulkan/SceneTextures.cpp
++++ b/SurrealEngine/RenderDevice/Vulkan/SceneTextures.cpp
+@@ -7,40 +7,61 @@
+ SceneTextures::SceneTextures(VulkanRenderDevice* renderer, int width, int height, int multisample) : Width(width), Height(height), Multisample(multisample)
+ {
+ 	SceneSamples = GetBestSampleCount(renderer->Device.get(), multisample);
++	ResolveInPass = SceneSamples != VK_SAMPLE_COUNT_1_BIT && renderer->ResolveInPass;
+ 
+-	ColorBuffer = ImageBuilder()
+-		.Size(width, height)
+-		.Samples(SceneSamples)
+-		.Format(VK_FORMAT_R16G16B16A16_SFLOAT)
+-		.Usage(VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT)
+-		.DebugName("colorBuffer")
+-		.Create(renderer->Device.get());
++	// With the resolve in the scene pass nothing reads the samples after it: they are transient attachments, in memory that
++	// a tile-based GPU only allocates if a pass does store them (a frame cut in two), where the device has such memory.
++	// The hit buffer stays readable where hits are read (the editor); the Android game never reads it.
++	auto createSamples = [&](VkFormat format, VkImageUsageFlags attachment, VkImageUsageFlags read, bool transient, const char* name)
++	{
++		if (transient)
++		{
++			auto image = ImageBuilder()
++				.Size(width, height)
++				.Samples(SceneSamples)
++				.Format(format)
++				.Usage(attachment | VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT, VMA_MEMORY_USAGE_GPU_LAZILY_ALLOCATED)
++				.DebugName(name)
++				.TryCreate(renderer->Device.get());
++			if (image)
++				return image;
++			return ImageBuilder()
++				.Size(width, height)
++				.Samples(SceneSamples)
++				.Format(format)
++				.Usage(attachment | VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT)
++				.DebugName(name)
++				.Create(renderer->Device.get());
++		}
++		return ImageBuilder()
++			.Size(width, height)
++			.Samples(SceneSamples)
++			.Format(format)
++			.Usage(attachment | read)
++			.DebugName(name)
++			.Create(renderer->Device.get());
++	};
++#ifdef __ANDROID__
++	bool transientHits = ResolveInPass;
++#else
++	bool transientHits = false;
++#endif
++
++	ColorBuffer = createSamples(VK_FORMAT_R16G16B16A16_SFLOAT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, ResolveInPass, "colorBuffer");
+ 
+ 	ColorBufferView = ImageViewBuilder()
+ 		.Image(ColorBuffer.get(), VK_FORMAT_R16G16B16A16_SFLOAT, VK_IMAGE_ASPECT_COLOR_BIT)
+ 		.DebugName("colorBufferView")
+ 		.Create(renderer->Device.get());
+ 
+-	HitBuffer = ImageBuilder()
+-		.Size(width, height)
+-		.Samples(SceneSamples)
+-		.Format(VK_FORMAT_R32_UINT)
+-		.Usage(VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT)
+-		.DebugName("hitBuffer")
+-		.Create(renderer->Device.get());
++	HitBuffer = createSamples(VK_FORMAT_R32_UINT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, transientHits, "hitBuffer");
+ 
+ 	HitBufferView = ImageViewBuilder()
+ 		.Image(HitBuffer.get(), VK_FORMAT_R32_UINT, VK_IMAGE_ASPECT_COLOR_BIT)
+ 		.DebugName("hitBufferView")
+ 		.Create(renderer->Device.get());
+ 
+-	DepthBuffer = ImageBuilder()
+-		.Size(width, height)
+-		.Samples(SceneSamples)
+-		.Format(VK_FORMAT_D32_SFLOAT)
+-		.Usage(VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT)
+-		.DebugName("depthBuffer")
+-		.Create(renderer->Device.get());
++	DepthBuffer = createSamples(VK_FORMAT_D32_SFLOAT, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, VK_IMAGE_USAGE_SAMPLED_BIT, ResolveInPass, "depthBuffer");
+ 
+ 	DepthBufferView = ImageViewBuilder()
+ 		.Image(DepthBuffer.get(), VK_FORMAT_D32_SFLOAT, VK_IMAGE_ASPECT_DEPTH_BIT)

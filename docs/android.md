@@ -733,3 +733,23 @@ Merged with Flipendo again (upstream e251a17: SurrealEngine c41d349e, the Free C
 - **HD textures download from the app (Philosopher's Stone only).** In an APK without the packs, ticking **HD textures** no longer opens the file picker: it asks, then downloads the ESRGAN pack and the HD storybooks (about 680 MB, once, with progress and Cancel) and the menu art of the launcher's language from the release `hd-textures-hp1` of this repository, checks their SHA-256, and puts them into the game on Play. After that the box stays ticked and nothing is asked or downloaded again; unticking it and pressing Play removes the files. A **Choose a zip instead** link under the hint keeps the old zip import. The box, hint and link are now shown for HP1 only (they were hidden for HP3 only): HP2 and HP3 launches never install the packs. Details and how to publish a pack: [HD textures from GitHub](#hd-textures-from-github-an-apk-without-the-packs). Not played on a phone yet.
 - **Unticking "HD textures" removes every installed file.** `.flipendo-texpacks.list` was read with `readSmallFile`, which returns only the first 64 bytes, so only the first one or two files of a pack were deleted; the whole list is read now (`GamePacks.readSmall`). The manual zip import appends to the list the same way instead of dropping its older lines.
 - New launcher texts for the download in every language (`Tr.java`).
+
+## 0.9.9.5: Vulkan, the multisample resolve moved into the scene pass (not yet measured on a phone)
+
+Vulkan draws with 4x MSAA on Android (OpenGL ES has none). Until now the scene pass wrote every sample of its three
+attachments to memory (RGBA16F colour, R32UI hit buffer, D32F depth: 64 bytes a pixel) and `vkCmdResolveImage` read the colour
+samples back to make the 1x picture. On a tile-based GPU that is most of the frame's memory traffic.
+
+- **The scene pass resolves the colour itself** into `PPImage[0]` (`RenderPassManager::CreateRenderPass`, a resolve
+  attachment) and keeps nothing else: the samples, the depth and the hit buffer are `STORE_OP_DONT_CARE`, and their images are
+  transient attachments in lazily allocated memory where the device has it (`SceneTextures`). `BlitSceneToPostprocess` has
+  nothing left to do for the colour. Without MSAA nothing changes.
+- **A frame cut in two** (`Flush` while locked, `FlushDrawBatchAndWait`: the vertex buffer or the texture sets are full) needs
+  its first half back. The pass that began the frame cannot know, so the first such frame continues on a cleared picture
+  (`BeginSceneContinue`) and the next two frames use `RenderPassStore`, which keeps everything.
+- **Comparing:** `vk_old_resolve.txt` in the game folder (desktop: the `FLIPENDO_VK_OLD_RESOLVE` variable) brings the old way
+  back; the log says which one runs (`Multisample resolve: ...`).
+- **Performance log:** the `PROF` line has a `gpuwait` entry, Vulkan's wait for the GPU to finish the frame before
+  (`CommandBufferManager::FinishFrame`). It used to be counted in whichever phase drew first (usually `bspwalk`).
+  The log also gets `Surface transform ...` when the swapchain is made: anything but 1 means the compositor turns every frame.
+- On Android the hit buffer is never read (`Lock` drops `HitData`; the game never passes one).

@@ -2,7 +2,8 @@
 
 // Frame phase timing, off unless asked for (Android: Settings > Game > Performance log; desktop: never). Every 2 seconds
 // the average milliseconds per frame of each phase go to the log as "PROF ...", so a player with a slow phone can send
-// the log and show where the frame goes (the phases are exclusive: a nested one is not counted in the one around it).
+// the log and show where the frame goes (the phases are exclusive: a nested one is not counted in the one around it;
+// "gpuwait" is Vulkan waiting for the GPU to finish the frame before, wherever in the frame that wait falls).
 
 #include "Utils/Logger.h"
 #include <atomic>
@@ -13,8 +14,8 @@
 
 namespace KWProf
 {
-	enum Phase { Mods, Tick, CalcView, Audio, Lock, BspInfo, Process, Portals, Nodes, Actors, Translucent, Coronas, Overlays, Unlock, Count };
-	inline const char* Names[Count] = { "limiter", "logic", "calcview", "audio", "lock", "bspinfo", "bspwalk", "portals", "surfaces", "actors", "translucent", "coronas", "overlays", "present" };
+	enum Phase { Mods, Tick, CalcView, Audio, Lock, BspInfo, Process, Portals, Nodes, Actors, Translucent, Coronas, Overlays, Unlock, GpuWait, Count };
+	inline const char* Names[Count] = { "limiter", "logic", "calcview", "audio", "lock", "bspinfo", "bspwalk", "portals", "surfaces", "actors", "translucent", "coronas", "overlays", "present", "gpuwait" };
 	inline std::atomic<bool> g_on{ false };
 	inline int64_t g_ns[Count];
 	inline int g_frames = 0;
