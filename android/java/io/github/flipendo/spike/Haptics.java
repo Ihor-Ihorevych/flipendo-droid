@@ -6,6 +6,7 @@ import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.os.VibratorManager;
 import android.view.InputDevice;
+import android.view.View;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -21,6 +22,7 @@ final class Haptics {
     static final int DAMAGE = 1, LANDED = 2;
 
     private static long lastAt;
+    private static long pulseUntil; // when the running pulse ends: a button's tick would cut it short
 
     /**
      * Makes one pulse: strength 0 to 1000. A gamepad in use with a vibrator gets it, otherwise the phone does.
@@ -36,6 +38,7 @@ final class Haptics {
         // a hit is longer and heavier than a landing of the same strength
         int ms = kind == DAMAGE ? 40 + Math.round(170 * s) : 25 + Math.round(120 * s);
         int amplitude = kind == DAMAGE ? 70 + Math.round(185 * s) : 50 + Math.round(170 * s);
+        pulseUntil = now + ms;
         try {
             if (padInUse) {
                 List<Vibrator> pads = gamepadVibrators();
@@ -47,6 +50,26 @@ final class Haptics {
                 }
             }
             vibrate(phone(context), ms, amplitude);
+        } catch (RuntimeException e) {
+            android.util.Log.w("flipendo", "vibration: " + e);
+        }
+    }
+
+    /** Settings > Vibration as saved, for the pads of the PS1 and PS2 tabs (the PC games' overlay keeps it in FlipendoActivity.vibration). */
+    static boolean enabled(Context context) {
+        return context.getSharedPreferences("flipendo", Context.MODE_PRIVATE).getBoolean("vibration", true);
+    }
+
+    /**
+     * The tick of an on-screen button, on the phone's vibrator. It drives the motor itself (the VIBRATE permission) and not
+     * View.performHapticFeedback, which stays silent while the phone's own touch vibration is off; Settings > Vibration switches it.
+     */
+    static void touch(View view) {
+        if (android.os.SystemClock.uptimeMillis() < pulseUntil) {
+            return;
+        }
+        try {
+            vibrate(phone(view.getContext()), 30, 150);
         } catch (RuntimeException e) {
             android.util.Log.w("flipendo", "vibration: " + e);
         }

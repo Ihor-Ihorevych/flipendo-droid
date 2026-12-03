@@ -123,7 +123,7 @@ public class FlipendoActivity extends SDLActivity {
     static final float[] CAMERA_SENS_STEPS = { 0.25f, 0.5f, 0.75f, 1f, 1.5f, 2f, 3f };
     /** Settings > Controls: no cutscene skip (SKIP button, Y held on a pad) and no save button / pad save: play as the game was made. */
     static boolean noSkip = false, noQuickSave = false;
-    /** Settings > Controls > Vibration: the phone or the gamepad vibrates on a hit and on a hard landing (Haptics). */
+    /** Settings > Controls > Vibration: the on-screen buttons tick, and the phone or the gamepad vibrates on a hit and on a hard landing (Haptics). */
     static boolean vibration = true;
     /** Settings > Game > Performance log: frame phase timings in the log (for a report from a slow phone). */
     static boolean perfLog = false;
@@ -990,6 +990,7 @@ public class FlipendoActivity extends SDLActivity {
             }
             if (over != null) {
                 over.pointer = pid;
+                if (vibration) Haptics.touch(this);
                 setButton(over, true);
             }
             invalidate();
@@ -2488,7 +2489,7 @@ public class FlipendoActivity extends SDLActivity {
                 if (!noSaveBtn.isEmpty()) drawSwitchRow(c, noSaveBtn, tr("No quick save"), tr("No save button, no pad save"), noQuickSave, false);
                 if (!wandSensBtn.isEmpty()) drawValueRow(c, wandSensBtn, tr("Wand sensitivity"), tr("How fast the wand stick turns the camera"), Math.round(wandSens * 100f) + "%", false);
                 drawValueRow(c, cameraSensBtn, tr("Camera sensitivity"), tr("How fast dragging or the right stick turns the camera"), Math.round(cameraSens * 100f) + "%", false);
-                drawSwitchRow(c, vibrationBtn, tr("Vibration"), tr("Hits and hard landings"), vibration, false);
+                drawSwitchRow(c, vibrationBtn, tr("Vibration"), tr("Buttons, hits and hard landings"), vibration, false);
             } else {
                 drawValueRow(c, rendererBtn, tr("Renderer"), rendererAsk ? tr("Tap again: restart with ") + rendererLabel(!rendererGL) : tr("Try the other if the game is slow or odd"),
                         rendererLabel(rendererGL) + (rendererAuto ? tr(" (auto)") : ""), rendererAsk);
@@ -2940,6 +2941,7 @@ public class FlipendoActivity extends SDLActivity {
                     if (b != null) {
                         roles.put(id, Role.BUTTON);
                         b.pointer = id;
+                        if (vibration) Haptics.touch(this);
                         if (isArrow(b)) arrowFingers.add(id);
                         if (b == cast && aimStick()) {
                             // the wand button is a stick too: where the finger went down is its centre

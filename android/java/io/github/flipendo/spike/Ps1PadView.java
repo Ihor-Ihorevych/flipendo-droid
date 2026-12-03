@@ -34,6 +34,7 @@ final class Ps1PadView extends View {
     private Ps1PadLayout layout;
     private int pressed;
     private int sent = -1;
+    private final boolean vibration; // Settings > Vibration: a button vibrates when it goes down (Haptics.touch)
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -49,6 +50,7 @@ final class Ps1PadView extends View {
     Ps1PadView(Context c, Listener l) {
         super(c);
         listener = l;
+        vibration = Haptics.enabled(c);
         line.setStyle(Paint.Style.STROKE);
         line.setStrokeCap(Paint.Cap.ROUND);
         line.setStrokeJoin(Paint.Join.ROUND);
@@ -389,6 +391,7 @@ final class Ps1PadView extends View {
             int i = e.getActionIndex();
             if (layout.isMenu(e.getX(i), e.getY(i))) {
                 release();
+                if (vibration) Haptics.touch(this);
                 listener.onMenu();
                 return true;
             }
@@ -402,6 +405,7 @@ final class Ps1PadView extends View {
         }
         pressed = mask;
         if (mask != sent) {
+            if (vibration && (mask & ~Math.max(sent, 0)) != 0) Haptics.touch(this); // a button went down (letting go is silent)
             sent = mask;
             Ps1Activity.nativeSetPad(mask);
             invalidate();

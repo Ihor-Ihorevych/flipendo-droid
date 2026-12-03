@@ -151,6 +151,8 @@ public final class Ps2Pad extends View {
     private long animLast;
     private final RectF stickDraw = new RectF();
     private int stickPointer = -1;
+    private boolean vibration;                              // Settings > Vibration: a button vibrates when it goes down (Haptics.touch)
+    private int dpadHeld;                                   // the d-pad directions held at the last touch
     private final java.util.HashMap<Integer, Control> held = new java.util.HashMap<Integer, Control>();
     private int lastButtons = -1, lastLx = -1, lastLy = -1;
 
@@ -176,6 +178,7 @@ public final class Ps2Pad extends View {
         prefs = context.getSharedPreferences("ps2pad", Context.MODE_PRIVATE);
         skinPrefs = context.getSharedPreferences("ps2play", Context.MODE_PRIVATE);
         dpadMode = prefs.getBoolean("dpad", false);
+        vibration = Haptics.enabled(context);
         awayOn = skinPrefs.getBoolean("r1stick", true);
         opacity = prefs.getInt("opacity", 50);
         fm = fancyFactor(opacity);
@@ -616,6 +619,7 @@ public final class Ps2Pad extends View {
             int id = e.getPointerId(index);
             float x = e.getX(index), y = e.getY(index);
             if (hit(menu, x, y, 6 * dp)) {
+                if (vibration) Haptics.touch(this);
                 if (listener != null) listener.onMenu();
                 return true;
             }
@@ -630,6 +634,7 @@ public final class Ps2Pad extends View {
                 for (Control c : controls) {
                     if (hit(c, x, y, 8 * dp)) {
                         held.put(id, c);
+                        if (vibration) Haptics.touch(this);
                         break;
                     }
                 }
@@ -658,6 +663,7 @@ public final class Ps2Pad extends View {
                 for (Control c : controls) {
                     if (hit(c, x, y, 0)) {
                         entry.setValue(c);
+                        if (vibration) Haptics.touch(this);
                         break;
                     }
                 }
@@ -665,7 +671,10 @@ public final class Ps2Pad extends View {
         }
         int mask = 0;
         for (Control c : held.values()) mask |= c.mask;
-        if (dpadMode && stickPointer >= 0) mask |= dpadBits(knobX - stickCx, knobY - stickCy);
+        int dpad = dpadMode && stickPointer >= 0 ? dpadBits(knobX - stickCx, knobY - stickCy) : 0;
+        if (vibration && (dpad & ~dpadHeld) != 0) Haptics.touch(this); // a direction of the d-pad went down (the stick is silent)
+        dpadHeld = dpad;
+        mask |= dpad;
         buttons = mask;
         updateStickPlace();
         publish();
@@ -701,6 +710,7 @@ public final class Ps2Pad extends View {
 
     private void releaseStick() {
         stickPointer = -1;
+        dpadHeld = 0;
         knobX = stickCx;
         knobY = stickCy;
         lx = ly = 128;
