@@ -2478,6 +2478,19 @@ public class SetupActivity extends Activity {
             splashUntil = android.os.SystemClock.uptimeMillis() + 800; // back from the channel
             tryStart();
         }
+        // "All files access" was just allowed: the old game folders at the storage root can be read now, so the game is looked
+        // for again by itself (no Check again, no picking the folder by hand)
+        boolean access = hasStorageAccess(this);
+        boolean gained = started && access && !hadAccess;
+        hadAccess = access;
+        if (gained) {
+            if (inFolderSettings) {
+                foldersChanged = true;
+                showFolderSettings();
+            } else if (pcBegun && (gameMissing || inProblemCard)) {
+                backToStart();
+            }
+        }
         if (started) {
             return;
         }
@@ -2522,6 +2535,8 @@ public class SetupActivity extends Activity {
     }
 
     private static final int REQUEST_STORAGE = 8;
+    private boolean hadAccess;       // the storage access as of the last onResume: gaining it looks for the games again
+    private boolean oldFolderAsked;  // the "there is an older game folder" card was shown by itself once already
 
     /** Whether the app may read and write the game folder: "All files access" (Android 11+), the storage permission on 10. */
     static boolean hasStorageAccess(android.content.Context context) {
@@ -2691,6 +2706,12 @@ public class SetupActivity extends Activity {
                             missingPicked = picked;
                             gameReady = false;
                             applyPlatform();
+                            // an update from a version that played from /sdcard/Flipendo...: the folder is there but cannot be
+                            // read yet, so the card that offers "Allow access" comes up by itself, once
+                            if (!oldFolderAsked && !inFolderSettings && AppPaths.legacyNeedsAccess(chosen)) {
+                                oldFolderAsked = true;
+                                showMissingGame();
+                            }
                             return;
                         }
                         gameMissing = false;
@@ -3280,6 +3301,7 @@ public class SetupActivity extends Activity {
         final String picked = getSharedPreferences("setup", MODE_PRIVATE).getString(dirKey(game), null);
         String fallback = defaultDir(game);
         File found = locateGame(game);
+        final boolean oldFolder = found == null && AppPaths.legacyNeedsAccess(game); // an old folder that cannot be read yet
 
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.VERTICAL);
@@ -3308,7 +3330,9 @@ public class SetupActivity extends Activity {
             where.setText(tr("No game in ") + picked + tr(" (looked for System/") + exeName(game) + tr(" there and one or two folders deeper)"));
         } else {
             where.setTextColor(MUTED);
-            where.setText(tr("Not found yet. Looked in ") + fallback + ".");
+            where.setText(tr("Not found yet. Looked in ") + fallback + "."
+                    + (oldFolder ? "\n" + tr("There is an older game folder at ") + AppPaths.legacyGameDir(game)
+                    + tr(". To use it, tap Allow access (or copy it into the folder above).") : ""));
         }
         LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         wp.topMargin = dp(6);
@@ -3333,6 +3357,14 @@ public class SetupActivity extends Activity {
         choose.setTextSize(14);
         choose.setPadding(dp(16), dp(8), dp(16), dp(8));
         buttons.addView(choose);
+        if (oldFolder) {
+            TextView allow = pill(tr("Allow access"), true, allowAccess); // back from the system page, onResume shows the folder found
+            allow.setTextSize(14);
+            allow.setPadding(dp(16), dp(8), dp(16), dp(8));
+            LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            ap.leftMargin = dp(10);
+            buttons.addView(allow, ap);
+        }
         if (picked != null) {
             TextView reset = pill(tr("Use default"), false, new android.view.View.OnClickListener() {
                 public void onClick(android.view.View v) {

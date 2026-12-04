@@ -56,6 +56,33 @@ public final class AppPaths {
         hp3 = legacyOr("hp3", LEGACY_HP3, new File(b, "FlipendoHP3").getPath());
         Ps1Setup.setRoot(legacyRootOr(LEGACY_PS1, new File(b, "FlipendoPS1").getPath()));
         Ps2Setup.setRoot(legacyRootOr(LEGACY_PS2, new File(b, "FlipendoPS2").getPath()));
+        bringOldSettings();
+    }
+
+    /**
+     * The choices an earlier version kept in /sdcard/FlipendoHP (renderer, language) are copied into config() once, so an update
+     * that keeps playing from the old folders keeps them too. A choice already made in the new place is never overwritten.
+     */
+    private static void bringOldSettings() {
+        if (!canReadLegacy()) {
+            return;
+        }
+        for (String name : new String[] { FlipendoActivity.RENDERER_FILE, FlipendoActivity.RENDERER_FILE_HP3, SetupActivity.CHOSEN_LANG }) {
+            File old = new File(LEGACY_HP1, name), now = configFile(name);
+            if (now.exists() || !old.isFile()) {
+                continue;
+            }
+            String value = SetupActivity.readSmallFile(old);
+            if (value == null || value.isEmpty()) {
+                continue;
+            }
+            try {
+                now.getParentFile().mkdirs();
+                SetupActivity.writeSmallFile(now, value);
+            } catch (java.io.IOException e) {
+                android.util.Log.w("flipendo", "could not bring " + name + " over: " + e);
+            }
+        }
     }
 
     private static boolean canReadLegacy() {
