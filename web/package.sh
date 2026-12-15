@@ -12,7 +12,7 @@ for f in flipendo.js flipendo.wasm SurrealEngine.pk3 fonts/NotoSans-Regular.ttf;
 done
 rm -rf "$OUT"
 mkdir -p "$OUT/fonts"
-cp "$ROOT/web/index.html" "$OUT/index.html"
+cp "$ROOT/web/index.html" "$ROOT/web/manifest.webmanifest" "$ROOT/web/icon-180.png" "$ROOT/web/icon-192.png" "$ROOT/web/icon-512.png" "$OUT/"
 cp "$BUILD/flipendo.js" "$BUILD/flipendo.wasm" "$BUILD/SurrealEngine.pk3" "$OUT/"
 cp "$BUILD/fonts/NotoSans-Regular.ttf" "$OUT/fonts/"
 # The Prisoner of Azkaban's engine (the Rust project r3paro, apps/hp3-web/build.sh --release there) when it has been built: without it the page keeps

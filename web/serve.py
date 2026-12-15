@@ -46,6 +46,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if path in ('/', '/index.html'):
             return os.path.join(web, 'index.html')
         rel = path.lstrip('/').replace('/', os.sep)
+        if path in ('/manifest.webmanifest', '/icon-180.png', '/icon-192.png', '/icon-512.png'):
+            return os.path.join(web, rel)
         for b in builds:
             if os.path.isfile(os.path.join(b, rel)):
                 return os.path.join(b, rel)

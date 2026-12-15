@@ -3,6 +3,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Flipendo: Harry Potter in the browser</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="theme-color" content="#0c0e16">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Flipendo">
 <style>
   :root {
     --night: #0c0e16; --text: #efe6d2; --muted: rgba(239, 230, 210, .64); --line: rgba(239, 230, 210, .14);
@@ -16,6 +23,12 @@
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: var(--base); color: var(--text); font: 15px/1.5 var(--sans); transition: background-color .9s; }
   button { font: inherit; color: inherit; }
+  /* a page that is played, not scrolled: no pull-to-refresh, no edge-swipe bounce, no text selection or magnifier, no tap flash */
+  html, body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+  body.playing, body.playing * { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  body.playing #panel, body.playing #panel * { touch-action: pan-y; }
+  #resume { position: fixed; left: 50%; top: 16px; transform: translateX(-50%); z-index: 30; display: none; background: rgba(12, 14, 22, .82); border: 1px solid var(--line); border-radius: 999px; padding: 8px 18px; font-size: 14px; pointer-events: none; }
+  #resume.show { display: block; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
   /* ---- the stage: one scene per game, the page takes the light of the selected one ---- */
@@ -250,6 +263,8 @@
 <div id="insetProbe"></div>
 <div id="rotate">Turn your phone sideways to play.</div>
 <div id="toast" role="status"></div>
+<div id="resume">Click the game to capture the mouse again</div>
+<input id="saveInput" type="file" accept=".flsv" hidden>
 <input id="folderInput" type="file" webkitdirectory multiple hidden><input id="zipInput" type="file" accept=".zip,application/zip,application/x-zip-compressed" hidden>
 
 <div id="panel"><div id="card" role="dialog" aria-label="Options">
@@ -267,6 +282,8 @@
   <div class="row"><label for="noSkip">No cutscene skip button</label><div class="ctl"><input id="noSkip" type="checkbox"></div></div>
   <div class="row"><label>Screen</label><div class="ctl"><button id="full">Fullscreen</button></div></div>
   <div class="row" id="storageRow"><label>Game folders</label><div class="ctl"><button id="forgetAll">Forget all</button></div></div>
+  <div class="row"><label>Saved games</label><div class="ctl"><button id="exportSaves">Export</button><button id="importSaves">Import</button></div></div>
+  <div class="note" id="saveNote">Saves are kept in this browser only. Export a file as a backup, or to move them to another device.</div>
   <h3>Controls</h3>
   <dl class="keys">
     <dt>Move</dt><dd><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> or arrows</dd>
@@ -394,7 +411,10 @@ async function listZip(file) {
       const start = local + 30 + head.getUint16(26, true) + head.getUint16(28, true);
       const blob = file.slice(start, start + comp);
       if (method === 0) return new Uint8Array(await blob.arrayBuffer());
-      return new Uint8Array(await new Response(blob.stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+      // inflated straight into one buffer of the known size (Response.arrayBuffer() would hold the chunks and then a second copy: twice the memory for a 140 MB package)
+      const rd = blob.stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(), buf = new Uint8Array(plain); let at = 0;
+      for (;;) { const { done, value } = await rd.read(); if (done) break; if (at + value.length > plain) throw new Error('"' + name + '" is longer than the zip says'); buf.set(value, at); at += value.length; }
+      return at === plain ? buf : buf.subarray(0, at);
     } });
   }
   return out;
@@ -503,8 +523,9 @@ function browserProblem(id) {
   if (!jspi) need.push('JSPI (WebAssembly stack switching)');
   if (id !== 'hp3' && !memory64) need.push('64-bit WebAssembly memory');
   if (!need.length) return '';
-  return (ios ? 'This iPhone or iPad cannot run the games yet: every browser on iOS is Safari underneath, which lacks ' : 'This browser cannot run this game yet: it lacks ') + need.join(' and ') +
-    '. Use Chrome or Edge 137+, or Firefox 139+, on a computer or an Android phone.';
+  if (ios) return 'This iPhone or iPad cannot run ' + (id === 'hp3' ? 'this game' : 'this game yet') + ': every browser on iOS is Safari underneath, which lacks ' + need.join(' and ') +
+    '. Update to iOS 27 or later (Safari 27 has JSPI; 64-bit memory, which Harry Potter 1 and 2 also need, arrived in 27.3).';
+  return 'This browser cannot run this game yet: it lacks ' + need.join(' and ') + '. Use Chrome or Edge 137+, Firefox 139+ or Safari 27.3+, on a computer or a phone.';
 }
 
 async function play(id) {
@@ -525,12 +546,14 @@ async function play(id) {
 // The engine can't be started twice in one page: whatever ends a game (a failure, the game's own Exit) reloads the launcher, with the reason
 function backToLauncher(message) {
   if (params.has('noreload')) { toast(message || 'The game ended.', true); console.log('[page] ' + message); return; } // debugging: keep the page (and the engine's log in /game/flipendo.log)
-  if (message) sessionStorage.setItem('flipendo.notice', message); location.reload();
+  if (message) sessionStorage.setItem('flipendo.notice', message);
+  window.flipendoLeaving = true; location.reload();
 }
 function showLoading(id) { $('loadTitle').textContent = GAMES[id].title[1]; $('loadBar').style.width = '0'; $('loadText').textContent = 'Reading the game folder…'; $('loading').classList.add('show'); }
 function hideLoading() { $('loading').classList.remove('show'); }
 
 async function startGame(id, src) {
+  keepStorage();
   if (touch.isOn()) { try { await document.documentElement.requestFullscreen(); } catch (e) {} try { await screen.orientation.lock('landscape'); } catch (e) {} } // a phone plays full screen and sideways
   showLoading(id);
   const list = src.list || (src.list = await listFiles(src));
@@ -547,20 +570,26 @@ async function startGame(id, src) {
         .catch((e) => backToLauncher('Could not load the game files: ' + e.message));
     }],
     // The Rust build still carries web-sys/wasm-bindgen imports of wgpu's browser backends, which Emscripten never calls: they get stubs that say so
+    ...(id !== 'hp3' && lazy.on && typeof WebAssembly.Suspending === 'function' ? { instantiateWasm(imports, done) {
+      WebAssembly.compileStreaming(fetch('flipendo.wasm')).then((module) => { lazyWrap(imports); return WebAssembly.instantiate(module, imports).then((instance) => { lazy.memory = instance.exports.memory; return done(instance, module); }); })
+        .catch((e) => backToLauncher('Could not start the engine: ' + e.message));
+      return {};
+    } } : {}),
     ...(id === 'hp3' ? { instantiateWasm(imports, done) {
       WebAssembly.compileStreaming(fetch('hp3web.wasm')).then((module) => {
         for (const m of new Set(WebAssembly.Module.imports(module).map((i) => i.module))) {
           if (m === 'env' || m.startsWith('wasi')) continue;
           imports[m] = new Proxy({}, { get: (t, name) => () => { throw new Error('unexpected call into ' + m + '.' + String(name)); } });
         }
-        return WebAssembly.instantiate(module, imports).then((instance) => done(instance, module));
+        lazyWrap(imports);
+        return WebAssembly.instantiate(module, imports).then((instance) => { lazy.memory = instance.exports.memory; return done(instance, module); });
       }).catch((e) => backToLauncher('Could not start the engine: ' + e.message));
       return {};
     } } : {}),
     onAbort: (what) => backToLauncher('The engine stopped: ' + what),
     onExit: (code) => backToLauncher(code ? 'The game ended with an error (code ' + code + ').' : ''), // the game's own Exit
   };
-  started = true; document.body.classList.add('playing');
+  started = true; document.body.classList.add('playing'); holdBack();
   addEventListener('error', (e) => { if (started) toast('Error: ' + (e.message || e.error), true); });
   addEventListener('unhandledrejection', (e) => { if (started) toast('Error: ' + ((e.reason && (e.reason.message || e.reason)) || 'unknown'), true); });
   const s = document.createElement('script'); s.src = ENGINE[id]; document.body.appendChild(s);
@@ -577,10 +606,72 @@ function canonicalPath(path) {
   return parts.join('/');
 }
 
+// ===================== lazy game files =====================
+// Memory is what stops a phone: the whole folder in memory (800 MB) next to the engine's own copies of the packages it maps. Lazy mode keeps only the
+// files the engine has open or opened lately (a budget; ?lazy=0 switches it off, ?lazymb=N sets the budget), everything else is read again when needed.
+const LAZY_MIN = 65536;
+const lazy = {
+  on: params.get('lazy') !== '0' && typeof WebAssembly.Suspending === 'function', files: 0, size: 0, bytes: 0, tick: 0, loads: 0, evicts: 0, readMs: 0, peak: 0, memory: null, loaded: new Set(),
+  budget: (Number(params.get('lazymb')) || (isTouchDevice ? 160 : 768)) * 1048576,
+};
+window.flipendoLazy = lazy;
+function lazyNode(path) {
+  try { const n = Module.FS.lookupPath(path, { follow: true }).node; return n.lazy && !n.lazyLoaded ? n : (n.lazy ? (n.lastUse = ++lazy.tick, null) : null); } catch (e) { return null; }
+}
+function lazyEvict(need) { // let go of the least recently opened files that nobody has open, until `need` more bytes fit in the budget
+  if (lazy.bytes + need <= lazy.budget) return;
+  const open = new Set(); for (const s of Module.FS.streams) if (s && s.node) open.add(s.node);
+  for (const n of [...lazy.loaded].sort((a, b) => a.lastUse - b.lastUse)) {
+    if (lazy.bytes + need <= lazy.budget) break;
+    if (open.has(n)) continue;
+    n.contents = new Uint8Array(0); n.lazyLoaded = false; lazy.bytes -= n.usedBytes; lazy.loaded.delete(n); lazy.evicts++;
+  }
+}
+function lazyWrap(imports) { // the engine's open(): a lazy file is read in first (JSPI: the engine waits, the page keeps running)
+  if (!lazy.on || !(imports.env && imports.env.__syscall_openat) || typeof WebAssembly.Suspending !== 'function') return;
+  const orig = imports.env.__syscall_openat;
+  imports.env.__syscall_openat = new WebAssembly.Suspending((dirfd, path, flags, varargs) => {
+    let node = null;
+    if (lazy.memory) { // (the path is a number in the 32-bit build, a BigInt in the 64-bit one)
+      let ptr = Number(path); if (ptr < 0) ptr += 4294967296;
+      const u8 = new Uint8Array(lazy.memory.buffer, ptr, 4096), n = u8.indexOf(0), p = new TextDecoder().decode(u8.subarray(0, n < 0 ? 4096 : n));
+      if (params.has('lazydebug')) console.log('[lazy] open ' + p);
+      if (p.startsWith('/game/')) node = lazyNode(p);
+    }
+    return node ? lazyLoad(node).then(() => orig(dirfd, path, flags, varargs)) : orig(dirfd, path, flags, varargs);
+  });
+}
+async function lazyLoad(node) {
+  if (node.loading) return node.loading;
+  node.loading = (async () => {
+    lazyEvict(node.usedBytes);
+    const t = performance.now();
+    const data = await node.lazy.get();
+    node.contents = data; node.lazyLoaded = true; node.usedBytes = data.length; node.lastUse = ++lazy.tick; lazy.loaded.add(node);
+    lazy.bytes += data.length; lazy.loads++; if (params.has('lazydebug')) console.log('[lazy] read ' + (data.length / 1048576).toFixed(1) + ' MB in ' + Math.round(performance.now() - t) + ' ms, held ' + Math.round(lazy.bytes / 1048576) + ' MB: ' + node.name); lazy.readMs += performance.now() - t; lazy.peak = Math.max(lazy.peak, lazy.bytes);
+  })();
+  try { await node.loading; } finally { node.loading = null; }
+}
+
 async function writeFiles(list, strip, total, id) {
   const FS = Module.FS; FS.mkdir('/game'); FS.mkdir('/fonts');
   let done = 0, last = 0;
   const made = new Set(['/game']);
+  const mkdirs = (path) => { const parts = path.split('/'); let cur = '/game'; for (const d of parts.slice(0, -1)) { cur += '/' + d; if (!made.has(cur)) { made.add(cur); try { FS.mkdir(cur); } catch (e) {} } } };
+  // Lazy files (the Prisoner of Azkaban, whose folder is 800 MB): only the names and sizes go into the in-memory file system, a file's bytes are read from the
+  // folder or zip when the engine opens it (lazyOpen below) and let go again when memory is short. Small files and the settings stay in memory at once.
+  if (lazy.on) {
+    const keep = [];
+    for (const f of list) {
+      const path = canonicalPath(f.path.slice(strip));
+      if (!path) continue;
+      if (f.size > LAZY_MIN && !/\.(ini|int|usa|rus|txt|cfg)$/i.test(path)) {
+        mkdirs(path);
+        const node = FS.create('/game/' + path, 0o444); node.usedBytes = f.size; node.lazy = f; lazy.files++; lazy.size += f.size;
+      } else keep.push(f);
+    }
+    list = keep; total = list.reduce((a, f) => a + f.size, 0) || 1;
+  }
   // reading and inflating the next files goes on while one is written: up to 4 files and 64 MB ahead
   const ahead = []; let nextIndex = 0, aheadBytes = 0;
   const fill = () => { while (nextIndex < list.length && ahead.length < 4 && (aheadBytes < 64 * 1048576 || !ahead.length)) { const f = list[nextIndex++]; aheadBytes += f.size; const p = f.get(); p.catch(() => {}); ahead.push({ f, p }); } };
@@ -652,7 +743,7 @@ async function restoreSaves(id) {
 // after the start-up files are in place: the baseline is the game's own files, the restored ones and what prepareRun wrote
 function startSaveSync(id) {
   saveSync.game = id; saveSync.known = walkGame(Module.FS, '/game', new Map());
-  clearInterval(saveSync.timer); saveSync.timer = setInterval(() => persistSaves(), 5000);
+  clearInterval(saveSync.timer); saveSync.timer = setInterval(() => persistSaves(), 3000);
 }
 async function persistSaves() {
   if (!saveSync.game || saveSync.busy || !window.Module || !Module.FS) return;
@@ -666,12 +757,50 @@ async function persistSaves() {
       for (const [path] of puts) { saveSync.stored.add(path); saveSync.known.set(path, now.get(path)); }
       for (const path of dels) { saveSync.stored.delete(path); saveSync.known.delete(path); }
       console.log('[page] saved ' + puts.length + ' files' + (dels.length ? ', removed ' + dels.length : ''));
+      if (firstFrame && puts.some(([p]) => /(^|\/)saves?\//i.test(p))) toast('Game saved in this browser.');
     }
   } catch (e) { console.log('[page] could not keep the saves: ' + e); }
   saveSync.busy = false;
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') persistSaves(); });
 addEventListener('pagehide', () => persistSaves());
+addEventListener('freeze', () => persistSaves());
+
+// Ask the browser not to evict the saves when storage runs low (Safari still clears a site's data after 7 days without a visit unless the page is added to the Home Screen)
+function keepStorage() { try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().then((ok) => console.log('[page] persistent storage ' + (ok ? 'granted' : 'not granted'))); } catch (e) {} }
+
+// Export and import: one file (.flsv) holds every saved file of a game: "FLSV1\0", the game id, then path and bytes of each file (lengths are little-endian u32)
+const u32 = (n) => { const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, n, true); return b; };
+async function exportSaves() {
+  const id = saveSync.game || sel.game;
+  if (saveSync.game) await persistSaves();
+  const files = await saveDb.all(id);
+  if (!files.length) { toast('There are no saved games of the ' + GAMES[id].title[1] + ' in this browser yet.', true); return; }
+  const enc = new TextEncoder(), idb8 = enc.encode(id), parts = [enc.encode('FLSV1\0'), u32(idb8.length), idb8, u32(files.length)];
+  for (const [path, data] of files) { const p = enc.encode(path); parts.push(u32(p.length), p, u32(data.length), data); }
+  const url = URL.createObjectURL(new Blob(parts, { type: 'application/octet-stream' }));
+  const a = document.createElement('a'); a.href = url; a.download = 'flipendo-' + id + '-saves.flsv'; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  toast('Exported ' + files.length + ' files of the ' + GAMES[id].title[1] + '.');
+}
+async function importSaves(file) {
+  const buf = new Uint8Array(await file.arrayBuffer()), dv = new DataView(buf.buffer), dec = new TextDecoder();
+  let pos = 0; const u = () => { const v = dv.getUint32(pos, true); pos += 4; return v; };
+  if (dec.decode(buf.subarray(0, 6)) !== 'FLSV1\0') throw new Error('this is not a Flipendo saves file');
+  pos = 6; const idLen = u(), id = dec.decode(buf.subarray(pos, pos += idLen)), n = u();
+  if (!GAMES[id]) throw new Error('it holds saves of an unknown game (' + id + ')');
+  const puts = [];
+  for (let i = 0; i < n; i++) {
+    const pl = u(), path = dec.decode(buf.subarray(pos, pos += pl)), dl = u();
+    if (pos + dl > buf.length || path.includes('..') || path.startsWith('/')) throw new Error('the file is damaged');
+    puts.push([path, buf.slice(pos, pos += dl)]);
+  }
+  await saveDb.write(id, puts, []);
+  toast('Imported ' + puts.length + ' files into the ' + GAMES[id].title[1] + '. Start the game to use them.');
+}
+$('exportSaves').onclick = () => exportSaves().catch((e) => toast('Could not export: ' + e.message, true));
+$('importSaves').onclick = () => { if (firstFrame) toast('Import saves from the launcher, before starting a game.', true); else $('saveInput').click(); };
+$('saveInput').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) importSaves(f).catch((err) => toast('Could not import: ' + err.message, true)); };
 
 // What the engine reads at boot, from the settings
 function prepareRun(id) {
@@ -711,7 +840,7 @@ let frames = 0, firstFrame = false;
   P.clearBufferfv = function (buffer) { if (buffer === 0x1800 && sel.game !== 'hp3') frame(); return f.apply(this, arguments); };
   // (the Rust engine's GL backend draws into its own framebuffer and blits it to the screen: two blits a frame, measured against a known limit)
   const blit = P.blitFramebuffer; P.blitFramebuffer = function () { if (sel.game === 'hp3') frame(0.5); return blit.apply(this, arguments); };
-  setInterval(() => { $('fps').textContent = settings.showFps && started ? Math.round(frames) + ' fps' : ''; frames = 0; }, 1000);
+  setInterval(() => { $('fps').textContent = settings.showFps && started ? Math.round(frames) + ' fps' + (lazy.files ? ' | files ' + Math.round(lazy.bytes / 1048576) + ' MB (' + lazy.loads + ' read, ' + lazy.evicts + ' let go)' : '') : ''; frames = 0; }, 1000);
 })();
 
 // ===================== options panel =====================
@@ -728,7 +857,7 @@ function openPanel(open, title) {
 $('openOptions').onclick = () => openPanel(true); $('openControls').onclick = () => { openPanel(true); $('card').querySelector('.keys').scrollIntoView({ block: 'center' }); };
 $('gear').onclick = () => openPanel(!$('panel').classList.contains('open'));
 $('closePanel').onclick = () => openPanel(false);
-$('toLauncher').onclick = () => location.reload();
+$('toLauncher').onclick = async () => { await persistSaves(); window.flipendoLeaving = true; location.reload(); };
 $('panel').addEventListener('pointerdown', (e) => { if (e.target === $('panel')) openPanel(false); });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'F9' && firstFrame) { e.preventDefault(); e.stopPropagation(); openPanel(!$('panel').classList.contains('open')); }
@@ -762,6 +891,31 @@ document.addEventListener('mousemove', (e) => {
   if (dx || dy) { restX -= dx; restY -= dy; Module._flipendo_raw_mouse(dx, dy); }
 }, true);
 document.addEventListener('pointerlockchange', () => { restX = restY = 0; console.log('[page] pointer lock ' + (document.pointerLockElement ? 'on' : 'off')); });
+
+// ===================== keeping the controls in the game =====================
+// While a game runs nothing the page or the browser does by itself may take the input: no scrolling, no pinch zoom, no long-press menu, no pull-to-refresh,
+// no accidental Back or reload (the browser asks first), and on a computer a hint when the mouse capture is lost.
+const inGame = () => started && firstFrame;
+const inPanel = (e) => e.target && e.target.closest && e.target.closest('#panel');
+addEventListener('beforeunload', (e) => { if (inGame() && !window.flipendoLeaving) { e.preventDefault(); e.returnValue = ''; } });
+document.addEventListener('contextmenu', (e) => { if (started) e.preventDefault(); }, true);
+document.addEventListener('touchmove', (e) => { if (started && !inPanel(e)) e.preventDefault(); }, { passive: false, capture: true }); // iOS ignores user-scalable=no and touch-action for some gestures
+for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, (e) => { if (started) e.preventDefault(); }, true); // Safari's pinch
+document.addEventListener('dblclick', (e) => { if (started) e.preventDefault(); }, true);
+document.addEventListener('wheel', (e) => { if (started && e.ctrlKey) e.preventDefault(); }, { passive: false, capture: true }); // ctrl + wheel is the browser zoom
+document.addEventListener('keydown', (e) => {
+  if (!started || inPanel(e)) return;
+  if (e.ctrlKey && ['+', '-', '=', '0'].includes(e.key)) e.preventDefault(); // browser zoom
+  else if (!e.ctrlKey && !e.metaKey && (e.key === ' ' || e.key.startsWith('Arrow') || e.key === 'Tab' || e.key === 'Backspace' || e.key === 'PageUp' || e.key === 'PageDown')) e.preventDefault(); // scroll, focus, history
+}, true);
+// The Back button (or the edge swipe) opens the options instead of leaving; one history entry is kept in front of it
+function holdBack() { if (!history.state || !history.state.flipendo) history.pushState({ flipendo: 1 }, ''); }
+addEventListener('popstate', () => { if (started) { holdBack(); if (!$('panel').classList.contains('open')) openPanel(true); } });
+// A computer: in fullscreen the game also gets Esc and the movement keys without the browser leaving fullscreen on the first Esc (hold Esc to leave)
+document.addEventListener('fullscreenchange', () => {
+  try { if (document.fullscreenElement) navigator.keyboard.lock(['Escape', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'Tab']).catch(() => {}); else navigator.keyboard.unlock(); } catch (e) {}
+});
+setInterval(() => { $('resume').classList.toggle('show', inGame() && !touch.isOn() && !!window.flipendoWantLock && !document.pointerLockElement && !window.flipendoPanelOpen); }, 300);
 
 // Sound: the engine plays through Emscripten's OpenAL, which makes Web Audio contexts. Browsers (Firefox most strictly) start a context created
 // outside a click or key press suspended, so every gesture resumes the ones there are; everything goes through a limiter (OpenAL Soft's output
@@ -943,7 +1097,7 @@ const touch = (function () {
       case 'skip': key(skipKey(), down); break;
       case 'exit': key('Enter', down); break;
       case 'talk': key('KeyE', down); break;
-      case 'save': if (game() === 'hp3') key('KeyC', down); else if (down) call('flipendo_request_save'); break;
+      case 'save': if (game() === 'hp3') key('KeyC', down); else if (down) { call('flipendo_request_save'); setTimeout(persistSaves, 1500); } break;
       case 'carpe': if (down && window.Module && Module.ccall) Module.ccall('flipendo_command', null, ['string'], ['cheat spellswitch']); break;
       case 'set': if (down) openPanel(true); break;
       default: want.pad[id] = down; applyDirs(); // the arrow buttons
