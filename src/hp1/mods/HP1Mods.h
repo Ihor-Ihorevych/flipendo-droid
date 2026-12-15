@@ -66,6 +66,7 @@ namespace HP1::Mods
 
 	// StorybookSkip.cpp
 	void TickStorybookSkip();
+	bool StorybookActive();
 	void DrawStorybookSkip(UCanvas* canvas);
 
 	// DiscordPresence.cpp

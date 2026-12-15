@@ -274,6 +274,7 @@
   <div class="row"><label for="showFps">Show FPS</label><div class="ctl"><input id="showFps" type="checkbox"></div></div>
   <div class="row"><label for="lang">Language</label><div class="ctl"><select id="lang"><option value="usa">English</option><option value="int">English (int)</option><option value="rus">Русский</option></select></div></div>
   <div class="note" id="langNote"></div>
+  <div class="row"><label for="shape">Picture shape</label><div class="ctl"><select id="shape"><option value="match">Fill the screen (widescreen)</option><option value="43">4:3 (original)</option></select></div></div>
   <div class="row"><label for="touchMode">Touch controls</label><div class="ctl"><select id="touchMode"><option value="auto">Automatic</option><option value="on">Always on</option><option value="off">Off</option></select></div></div>
   <div class="row"><label for="arrowsMode">Touch movement</label><div class="ctl"><select id="arrowsMode"><option value="0">Floating stick</option><option value="1">Arrow buttons</option></select></div></div>
   <div class="row"><label for="camSens">Touch camera sensitivity</label><div class="ctl"><select id="camSens"><option value="0.25">0.25</option><option value="0.5">0.5</option><option value="0.75">0.75</option><option value="1">1</option><option value="1.5">1.5</option><option value="2">2</option><option value="3">3</option></select></div></div>
@@ -324,7 +325,7 @@ const SKIP_TOP = new Set(['support', 'help', 'save', 'saves', 'hp3-cache', 'logs
 
 // ===================== settings (shared with the in-game options) =====================
 const KEY = 'flipendo.web.settings';
-const defaults = { fps: 100, showFps: true, lang: 'usa', game: 'hp2', touch: 'auto', camSens: 1, wandSens: 1, invertWand: false, arrows: false, noSkip: false, noSave: false };
+const defaults = { fps: 100, showFps: true, lang: 'usa', game: 'hp2', touch: 'auto', shape: 'match', camSens: 1, wandSens: 1, invertWand: false, arrows: false, noSkip: false, noSave: false };
 const settings = Object.assign({}, defaults, JSON.parse(localStorage.getItem(KEY) || '{}'));
 for (const k of ['fps', 'lang', 'game', 'touch']) if (params.has(k)) settings[k] = params.get(k);
 if (params.has('showFps')) settings.showFps = params.get('showFps') !== '0';
@@ -563,7 +564,7 @@ async function startGame(id, src) {
   list.length = 0; list.push(...keep);
   const total = list.reduce((a, f) => a + f.size, 0);
   window.Module = {
-    canvas: $('canvas'), print: (t) => console.log('[game]', t), printErr: (t) => console.log('[game!]', t), arguments: id === 'hp3' ? ['/game', ...(params.get('map') ? [params.get('map')] : [])] : [],
+    canvas: $('canvas'), print: (t) => console.log('[game]', t), printErr: (t) => console.log('[game!]', t), arguments: id === 'hp3' ? ['/game', ...(params.get('map') ? [params.get('map')] : [])] : (params.get('args') ? params.get('args').split(',') : []), // (?args=--level=Lev2_HogFront: engine arguments, for testing)
     preRun: [function () {
       Module.addRunDependency('game-files');
       writeFiles(list, src.strip, total, id).then(() => restoreSaves(id)).then(() => { prepareRun(id); startSaveSync(id); Module.removeRunDependency('game-files'); $('loadText').textContent = 'Starting the engine…'; })
@@ -836,7 +837,16 @@ function prepareRun(id) {
 let frames = 0, firstFrame = false;
 (function () {
   const P = WebGL2RenderingContext.prototype, f = P.clearBufferfv;
-  const frame = (n = 1) => { frames += n; if (!firstFrame) { firstFrame = true; $('game').classList.add('show'); $('launcher').style.display = 'none'; hideLoading(); } };
+  const frame = (n = 1) => {
+    frames += n;
+    if (firstFrame) return;
+    firstFrame = true;
+    // the engines open their window in the shape the game's ini says (HP2's is 102x480, a vertical strip): ask for the screen's shape at once and show the
+    // game a moment later, so that one frame at the wrong size is not seen
+    let wait = 0;
+    try { if (window.Module && Module._flipendo_set_resolution) { Module._flipendo_set_resolution(...wantedSize()); wait = 350; } } catch (e) { console.log('[page] first picture size: ' + e); }
+    setTimeout(() => { $('game').classList.add('show'); $('launcher').style.display = 'none'; hideLoading(); }, wait);
+  };
   P.clearBufferfv = function (buffer) { if (buffer === 0x1800 && sel.game !== 'hp3') frame(); return f.apply(this, arguments); };
   // (the Rust engine's GL backend draws into its own framebuffer and blits it to the screen: two blits a frame, measured against a known limit)
   const blit = P.blitFramebuffer; P.blitFramebuffer = function () { if (sel.game === 'hp3') frame(0.5); return blit.apply(this, arguments); };
@@ -913,6 +923,7 @@ function holdBack() { if (!history.state || !history.state.flipendo) history.pus
 addEventListener('popstate', () => { if (started) { holdBack(); if (!$('panel').classList.contains('open')) openPanel(true); } });
 // A computer: in fullscreen the game also gets Esc and the movement keys without the browser leaving fullscreen on the first Esc (hold Esc to leave)
 document.addEventListener('fullscreenchange', () => {
+  if (document.fullscreenElement && started && touch.isOn()) { try { screen.orientation.lock('landscape').catch(() => {}); } catch (e) {} } // a phone plays sideways
   try { if (document.fullscreenElement) navigator.keyboard.lock(['Escape', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'Tab']).catch(() => {}); else navigator.keyboard.unlock(); } catch (e) {}
 });
 setInterval(() => { $('resume').classList.toggle('show', inGame() && !touch.isOn() && !!window.flipendoWantLock && !document.pointerLockElement && !window.flipendoPanelOpen); }, 300);
@@ -965,6 +976,31 @@ function fitCanvas() {
 }
 setInterval(fitCanvas, 250); addEventListener('resize', fitCanvas);
 
+// The picture size. The engines draw at whatever size their window has, and the canvas is as many pixels as asked (flipendo_set_resolution): the page picks it
+// from the shape of the screen, so a phone gets a widescreen picture that fills it (no black bars, no stretch) at a size it can draw: at most 720 lines on a
+// phone, 1080 on a computer, never more than the screen has. "4:3 (original)" keeps the games' own shape inside the window.
+function wantedSize() {
+  const m = /^(\d+)x(\d+)$/.exec(params.get('res') || ''); if (m) return [Number(m[1]), Number(m[2])];
+  const dpr = window.devicePixelRatio || 1, vw = innerWidth, vh = innerHeight;
+  let aspect = settings.shape === '43' ? 4 / 3 : Math.max(1.25, Math.min(2.4, vw / vh));
+  const maxH = touch.isOn() ? 720 : 1080;
+  let h = Math.min(maxH, Math.round(Math.min(vh, vw / aspect) * dpr));
+  h = Math.max(h, 360);
+  return [Math.round(h * aspect / 2) * 2, h & ~1];
+}
+(function () {
+  let last = '', stable = 0;
+  setInterval(() => {
+    if (!firstFrame || !window.Module || !Module._flipendo_set_resolution) return;
+    const c = $('canvas'), [w, h] = wantedSize(), key = w + 'x' + h;
+    if (Math.abs(c.width - w) <= 2 && Math.abs(c.height - h) <= 2) { last = key; stable = 0; return; }
+    if (key !== last) { last = key; stable = 0; return; } // wait until the wanted size stops changing (rotation, fullscreen, a resized window)
+    if (++stable < 2) return;
+    stable = 0; console.log('[page] picture size ' + c.width + 'x' + c.height + ' -> ' + key);
+    Module._flipendo_set_resolution(w, h);
+  }, 300);
+})();
+
 // ===================== touch controls =====================
 // The Android app's overlay, ported (android/java/.../FlipendoActivity.java, class Overlay; the spec is docs/web.md "Touch controls"): the same buttons in the same
 // places, a floating digital stick, a look drag, the wand stick on CAST, a tap on the game for a quick cast, finger drawing in HP1's spell lessons. What the Android
@@ -1006,9 +1042,10 @@ const touch = (function () {
     const r = canvas.getBoundingClientRect();
     canvas.dispatchEvent(new MouseEvent(down ? 'mousedown' : 'mouseup', { button, buttons: down ? (button === 2 ? 2 : 1) : 0, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true, cancelable: true }));
   }
-  // the stick: HP1 and HP2 take W A S D (their movement mod), HP3 W A S D on foot and the arrow keys while it flies (Buckbeak, the chicken)
+  // the stick: HP2 takes W A S D; HP1 binds only the arrow keys (DefUser.ini: Up/Down walk, Left/Right strafe through its movement mod; W A S D are empty, so W did
+  // nothing there); HP3 W A S D on foot and the arrow keys while it flies (Buckbeak, the chicken)
   const DIRS = ['up', 'down', 'left', 'right'];
-  const dirKey = (d) => (game() === 'hp3' && s.flying ? { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' } : { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD' })[d];
+  const dirKey = (d) => (game() === 'hp1' || (game() === 'hp3' && s.flying) ? { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' } : { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD' })[d];
   const ALLDIR = ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
   const want = { stick: { up: false, down: false, left: false, right: false }, pad: { up: false, down: false, left: false, right: false } };
   function applyDirs() {
@@ -1189,6 +1226,7 @@ const touch = (function () {
   window.flipendoOnSaved = (slot) => toast('Game saved (slot ' + (slot + 1) + ')');
   return { isOn };
 })();
+$('shape').value = settings.shape; $('shape').onchange = (e) => { settings.shape = e.target.value; save(); };
 $('touchMode').value = settings.touch; $('touchMode').onchange = (e) => { settings.touch = e.target.value; save(); };
 $('arrowsMode').value = settings.arrows ? '1' : '0'; $('arrowsMode').onchange = (e) => { settings.arrows = e.target.value === '1'; save(); };
 for (const id of ['camSens', 'wandSens']) { $(id).value = String(settings[id]); $(id).onchange = (e) => { settings[id] = Number(e.target.value); save(); }; }

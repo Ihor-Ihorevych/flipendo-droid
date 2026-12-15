@@ -312,7 +312,7 @@ index fbc67bb..b6ac6bc 100644
  #include "gl_load/gl_load.h"
 
 diff --git a/SurrealEngine/RenderDevice/OpenGL/GLRenderDevice.cpp b/SurrealEngine/RenderDevice/OpenGL/GLRenderDevice.cpp
-index c14d2f4..26af7a5 100644
+index fc98c43..ccc7104 100644
 --- a/SurrealEngine/RenderDevice/OpenGL/GLRenderDevice.cpp
 +++ b/SurrealEngine/RenderDevice/OpenGL/GLRenderDevice.cpp
 @@ -1,5 +1,5 @@
@@ -591,7 +591,7 @@ index 0e0a8d4..ca631a6 100644
  class GLTextureUploader_BCDecode : public GLTextureUploader
 
 diff --git a/SurrealEngine/RenderDevice/OpenGL/GLUploadManager.cpp b/SurrealEngine/RenderDevice/OpenGL/GLUploadManager.cpp
-index 8daef16..2b52f76 100644
+index 250b66c..9270f7d 100644
 --- a/SurrealEngine/RenderDevice/OpenGL/GLUploadManager.cpp
 +++ b/SurrealEngine/RenderDevice/OpenGL/GLUploadManager.cpp
 @@ -7,7 +7,7 @@
@@ -710,7 +710,7 @@ index 45a3fa8..d12de55 100644
  	set(SURREALWIDGETS_INCLUDE_DIRS ${SURREALWIDGETS_INCLUDE_DIRS} ${GLIB_INCLUDE_DIRS} ${FONTCONFIG_INCLUDE_DIRS})
 
 diff --git a/SurrealWidgets/src/window/sdl3/sdl3_display_window.cpp b/SurrealWidgets/src/window/sdl3/sdl3_display_window.cpp
-index f850ab7..cbc8b1f 100644
+index f850ab7..e16aa47 100644
 --- a/SurrealWidgets/src/window/sdl3/sdl3_display_window.cpp
 +++ b/SurrealWidgets/src/window/sdl3/sdl3_display_window.cpp
 @@ -1,4 +1,9 @@
@@ -732,7 +732,20 @@ index f850ab7..cbc8b1f 100644
  // Android: an OpenGL ES 3.0 (or newer) context, set before the window is made (SDL chooses the EGL config then). No depth or stencil in
  // the window: the renderer draws into its own framebuffers and only copies the result to the window.
  static void SetAndroidGLAttributes()
-@@ -41,7 +46,7 @@ SDL3DisplayWindow::SDL3DisplayWindow(DisplayWindowHost* windowHost, WidgetType t
+@@ -35,13 +40,20 @@ static void SetAndroidGLAttributes()
+ 
+ SDL3DisplayWindow::SDL3DisplayWindow(DisplayWindowHost* windowHost, WidgetType type, SDL3DisplayWindow* owner, RenderAPI renderAPI, double uiscale) : WindowHost(windowHost), UIScale(uiscale)
+ {
++#ifdef __EMSCRIPTEN__
++	// The canvas is exactly as many pixels as the page asks for (flipendo_set_resolution, web/web_main.cpp): the page picks the resolution from the screen's
++	// shape and the browser scales the canvas. With the high density flag the engine's size was multiplied by the display scale twice (640x480 on a
++	// density 3 phone became a 5760x4320 canvas, past what a phone can draw).
++	unsigned int flags = SDL_WINDOW_HIDDEN | SDL_WINDOW_RESIZABLE;
++#else
+ 	unsigned int flags = SDL_WINDOW_HIDDEN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
++#endif
+ 	if (renderAPI == RenderAPI::Vulkan)
+ 		flags |= SDL_WINDOW_VULKAN;
  	else if (renderAPI == RenderAPI::OpenGL)
  	{
  		flags |= SDL_WINDOW_OPENGL;
@@ -741,7 +754,7 @@ index f850ab7..cbc8b1f 100644
  		SetAndroidGLAttributes();
  #endif
  	}
-@@ -257,12 +262,28 @@ void SDL3DisplayWindow::LockCursor()
+@@ -257,12 +269,28 @@ void SDL3DisplayWindow::LockCursor()
  {
  	SDL_CaptureMouse(true);
  	CursorLocked = true;
@@ -770,7 +783,7 @@ index f850ab7..cbc8b1f 100644
  }
  
  void SDL3DisplayWindow::CaptureMouse()
-@@ -289,6 +310,17 @@ void SDL3DisplayWindow::Update()
+@@ -289,6 +317,17 @@ void SDL3DisplayWindow::Update()
  
  bool SDL3DisplayWindow::GetKeyState(InputKey key)
  {
@@ -788,7 +801,19 @@ index f850ab7..cbc8b1f 100644
  	int numkeys = 0;
  	const bool* state = SDL_GetKeyboardState(&numkeys);
  	if (!state) return false;
-@@ -653,6 +685,9 @@ void SDL3DisplayWindow::OnMouseButtonDown(const SDL_MouseButtonEvent& event)
+@@ -360,7 +399,11 @@ int SDL3DisplayWindow::GetPixelHeight() const
+ 
+ double SDL3DisplayWindow::GetDpiScale() const
+ {
++#ifdef __EMSCRIPTEN__
++	return 1.0; // the canvas is in pixels (see the window flags)
++#else
+ 	return SDL_GetWindowDisplayScale(Handle.window);
++#endif
+ }
+ 
+ void SDL3DisplayWindow::PresentBitmap(int width, int height, const uint32_t* pixels)
+@@ -653,6 +696,9 @@ void SDL3DisplayWindow::OnMouseButtonDown(const SDL_MouseButtonEvent& event)
  	InputKey key = GetMouseButtonKey(event);
  	if (key != InputKey::None)
  	{
@@ -798,7 +823,7 @@ index f850ab7..cbc8b1f 100644
  		WindowHost->OnWindowMouseDown(GetMousePos(event), key);
  	}
  }
-@@ -672,6 +707,15 @@ void SDL3DisplayWindow::OnMouseWheel(const SDL_MouseWheelEvent& event)
+@@ -672,6 +718,15 @@ void SDL3DisplayWindow::OnMouseWheel(const SDL_MouseWheelEvent& event)
  
  void SDL3DisplayWindow::OnMouseMotion(const SDL_MouseMotionEvent& event)
  {
@@ -814,7 +839,7 @@ index f850ab7..cbc8b1f 100644
  	if (CursorLocked)
  	{
  		WindowHost->OnWindowRawMouseMove(event.xrel, event.yrel);
-@@ -700,7 +744,7 @@ void SDL3DisplayWindow::OnTimerEvent(const SDL_UserEvent& event)
+@@ -700,7 +755,7 @@ void SDL3DisplayWindow::OnTimerEvent(const SDL_UserEvent& event)
  
  void SDL3DisplayWindow::CreateGLContext()
  {

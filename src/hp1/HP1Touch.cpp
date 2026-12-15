@@ -8,6 +8,8 @@
 #include "Packages/Engine/Actors/Pawn/UPlayerPawn.h"
 #include "VM/ScriptCall.h"
 #include "KW.h"
+
+namespace HP1::Mods { bool StorybookActive(); } // src/hp1/mods/StorybookSkip.cpp
 #include "Utils/Logger.h"
 #include "Utils/CommandLine.h"
 #include "Packages/Engine/Actors/Info/ULevelInfo.h"
@@ -174,7 +176,7 @@ namespace HP1
 		// A cutscene holds Harry (the HUD's cutscene mode with a cutscene running): the overlay drops the gameplay controls.
 		UPlayerPawn* player = engine->viewport->Actor();
 		UObject* hud = player ? player->myHUD() : nullptr;
-		g_cutsceneActive = hud && KW::BoolProperty(hud, "bCutSceneMode") && KW::ObjectProperty(hud, "curCutScene");
+		g_cutsceneActive = (hud && KW::BoolProperty(hud, "bCutSceneMode") && KW::ObjectProperty(hud, "curCutScene")) || HP1::Mods::StorybookActive();
 
 		// Harry on the broom: the player pawn is a BroomHarry (HarryPotter.u, extends Harry) for every flight (the Remembrall
 		// chase, the flying lesson, Quidditch). The overlay's broom controls follow it.

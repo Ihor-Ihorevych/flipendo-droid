@@ -20,6 +20,12 @@ namespace HP1::Mods
 		return page && BoolProperty(page, "bWindowVisible") ? page : nullptr;
 	}
 
+	// A storybook is on screen: the touch overlay shows SKIP then (it sends Space, which ends the story), as in a cutscene
+	bool StorybookActive()
+	{
+		return IsOn("storybook-skip") && ActiveStorybook();
+	}
+
 	void TickStorybookSkip()
 	{
 		if (!IsOn("storybook-skip") || !SpacePressed())

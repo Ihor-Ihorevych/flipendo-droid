@@ -6,6 +6,7 @@
 #include <iostream>
 #include <emscripten.h>
 #include "Engine.h"
+#include "GameWindow.h"
 
 namespace HP1::Mods { void SetFrameLimit(int fps); } // src/hp1/mods/FrameLimit.cpp
 
@@ -14,6 +15,14 @@ extern "C" EMSCRIPTEN_KEEPALIVE void flipendo_raw_mouse(int dx, int dy)
 {
 	if (engine)
 		engine->OnWindowRawMouseMove(dx, dy);
+}
+
+// The page's choice of picture size, in pixels (the shape of the screen: widescreen on a phone). The engine's viewport follows the window
+// (Engine.cpp, SetViewportRect with the window's pixel size) and the render device resizes at the next frame.
+extern "C" EMSCRIPTEN_KEEPALIVE void flipendo_set_resolution(int w, int h)
+{
+	if (engine && engine->window && w >= 320 && h >= 200 && w <= 4096 && h <= 4096)
+		engine->window->SetFrameGeometry(Rect::xywh(0.0, 0.0, w, h));
 }
 
 // The page's Max FPS setting while the game runs (the first value goes in as --fps=<n> on the command line)
