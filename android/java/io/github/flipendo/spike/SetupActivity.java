@@ -1218,7 +1218,9 @@ public class SetupActivity extends Activity {
                     return;
                 }
                 if (gameMissing) {
-                    if (missingPicked != null) {
+                    if (incompleteDir != null) {
+                        showIncomplete();
+                    } else if (missingPicked != null) {
                         showWrongFolder(missingPicked);
                     } else {
                         showMissingGame();
@@ -1457,6 +1459,9 @@ public class SetupActivity extends Activity {
     // the PC game's files are missing (shown in place, not as a card that takes the menu away)
     private boolean gameMissing, pcBegun, inProblemCard;
     private String missingPicked;
+    // the game is there, but not all of it: its folder and what the engine cannot start without (GameFiles)
+    private File incompleteDir;
+    private List<String> incompleteFiles;
 
     /** The PC panel (the saved games, the renderer) and the PS1 panel, one over the other; one is shown. */
     private LinearLayout detailsHolder() {
@@ -2567,6 +2572,7 @@ public class SetupActivity extends Activity {
             return;
         }
         pcBegun = true;
+        incompleteDir = null;
         gameMissing = false;
         new Thread(new Runnable() {
             public void run() {
@@ -2603,6 +2609,23 @@ public class SetupActivity extends Activity {
                 }
                 // the folder the player picked, else the default place (a self pack unpacks there)
                 File found = locateGame(chosen);
+                final File half = found;
+                final List<String> lacking = found != null && (hp1 || hp2) ? GameFiles.prepare(found, hp2) : new ArrayList<String>();
+                if (!lacking.isEmpty()) {
+                    android.util.Log.e("flipendo", "the game in " + found + " lacks " + lacking);
+                    ui.post(new Runnable() {
+                        public void run() {
+                            incompleteDir = half;
+                            incompleteFiles = lacking;
+                            gameMissing = true;
+                            missingPicked = null;
+                            gameReady = false;
+                            applyPlatform();
+                            showIncomplete();
+                        }
+                    });
+                    return;
+                }
                 final String picked = getSharedPreferences("setup", MODE_PRIVATE).getString(gameDirKey(), null);
                 // HP2: the language chosen in the launcher's game card (Settings > Game folders), then the language's files go in
                 if (found != null && hp2) {
@@ -4046,6 +4069,16 @@ public class SetupActivity extends Activity {
                 tr("There is no game in ") + path + tr(" (looked for System/") + exeName(chosenGame()) + tr(" there and one or two folders deeper)") + ".\n\n"
                         + tr("Pick the folder you copied from the PC: it contains System, Maps, Textures, Sounds and Music. ")
                         + tr("Or copy the game into ") + AppPaths.freshGameDir(chosenGame()) + tr(" and tap Check again."),
+                tr("Choose another folder"), pickFolder, tr("Check again"), checkAgain, tr("Back"), backFromProblem);
+    }
+
+    private void showIncomplete() {
+        inProblemCard = true;
+        StringBuilder list = new StringBuilder();
+        for (String name : incompleteFiles) list.append("\n\u2022 ").append(name);
+        showCard(tr("Some game files are missing"),
+                tr("The game can't start: this copy of it is incomplete. Missing:") + list + "\n\n" + incompleteDir + "\n\n"
+                        + tr("Copy the whole game folder from the PC again (System, Maps, Textures, Sounds and Music), then tap Check again."),
                 tr("Choose another folder"), pickFolder, tr("Check again"), checkAgain, tr("Back"), backFromProblem);
     }
 

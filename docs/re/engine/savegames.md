@@ -174,6 +174,15 @@ still leaves the challenge.
 
 `HP1_EXEC="9:@travel Lev2_HogFront"` changes level the way the exits do, and `@get harry WizardCards` logs every card.
 
+## Dynamic arrays of structs in a save
+
+A save taken in the middle of HP1's spell lesson holds `SpellLearnTrigger`'s drawn points, a non-empty dynamic array of
+vectors. SurrealEngine's `UArrayProperty::Load` read its `Inner` property without loading it, so the inner
+`UStructProperty` had no `Struct` yet and loading such a save crashed (access violation in
+`UStructProperty::LoadStructMemberValue`); fixed for every game (patch 0010). The save files were fine. Checked
+2026-12-16 in Lev2_Inc_A (Sprout's Incendio lesson): saves at 14 s (nothing drawn yet, loaded before the fix too),
+19 s and 27 s all load and the lesson goes on.
+
 ## Not ported
 
 - `CreateTextureFromScreenShot`, `SaveObjectAsFile`, `LoadObjectAsFile`: no script calls them.

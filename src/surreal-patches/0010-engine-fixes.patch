@@ -2388,3 +2388,16 @@ index d302a401..95a234af 100644
  	size_t StatementIndex = 0;
  	LatentRunState LatentState = LatentRunState::Continue;
  	Array<std::unique_ptr<Iterator>> Iterators;
+diff --git a/SurrealEngine/Packages/Core/Properties/UArrayProperty.cpp b/SurrealEngine/Packages/Core/Properties/UArrayProperty.cpp
+index 74323f97..87f56ff2 100644
+--- a/SurrealEngine/Packages/Core/Properties/UArrayProperty.cpp
++++ b/SurrealEngine/Packages/Core/Properties/UArrayProperty.cpp
+@@ -11,6 +11,8 @@ void UArrayProperty::Load(ObjectStream* stream)
+ {
+ 	UProperty::Load(stream);
+ 	Inner = stream->ReadObject<UProperty>();
++	if (Inner)
++		Inner->LoadNow(); // values are read through it: an inner struct property that isn't loaded has no Struct
+ }
+ 
+ void UArrayProperty::Save(PackageStreamWriter* stream)
