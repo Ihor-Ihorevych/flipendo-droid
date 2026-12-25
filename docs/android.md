@@ -321,7 +321,7 @@ bundled OpenBIOS is the default. How it is built, where files go and what is not
 `.github/workflows/android.yml` builds the light APK on a Windows runner with `android/build-apk.sh`, with the PS2 tab working: the runner and the
 compiler the phone carries come from the releases of [hp2ps2recomp](https://github.com/Ihor-Ihorevych/hp2ps2recomp) (its workflow *Flipendo Android*
 builds them: `toolchain-llvm20.1.8-ndk28.2`, made once, and `runner-<commit>`), downloaded into `android/deps/ps2out`; the tags are `PS2_TOOLCHAIN_TAG` and
-`PS2_RUNNER_TAG` at the top of the workflow (raise the runner's when that repository's runner changes). Push the release tag `android-v<VERSION>` (below) and the APK is published as a pre-release named after the version, with notes from the commits; a tag that doesn't match `android/VERSION` fails the run; *Actions > Android APK > Run workflow* builds it without a release (the APK is in the run's artifacts). Every build must be signed with the same key, or it won't install over an older one: the key is the repository secret `ANDROID_DEBUG_KEYSTORE`, the base64 of `android/debug.keystore` (*Settings > Secrets and variables > Actions*). The workflow checks out the Rust HP3 engine (`Ihor-Ihorevych/r3paro`, next to the app; the secret `HP3_ENGINE_TOKEN` if that repository is private) and `build-apk.sh` builds it for the phone, so the APK has HP3. The self pack is never built there: it carries the game.
+`PS2_RUNNER_TAG` at the top of the workflow (raise the runner's when that repository's runner changes). Push the release tag `android-v<VERSION>` (below) and the APK is published as the repository's latest release, named after the version, with the install steps (the text is in the workflow) and a changelog link; a tag that doesn't match `android/VERSION` fails the run; *Actions > Android APK > Run workflow* builds it without a release (the APK is in the run's artifacts). Every build must be signed with the same key, or it won't install over an older one: the key is the repository secret `ANDROID_DEBUG_KEYSTORE`, the base64 of `android/debug.keystore` (*Settings > Secrets and variables > Actions*). The workflow checks out the Rust HP3 engine (`Ihor-Ihorevych/r3paro`, next to the app; the secret `HP3_ENGINE_TOKEN` if that repository is private) and `build-apk.sh` builds it for the phone, so the APK has HP3. The self pack is never built there: it carries the game.
 
 ## Versions
 
@@ -352,7 +352,7 @@ The launcher updates itself from the GitHub releases of this repository (`Update
   chip and a toast; nothing is downloaded without a tap. The check is quiet when the phone is offline.
 - **Which release.** The highest `android-v<number>` tag that is published (not a draft) and has `flipendo-droid.apk` among its
   assets and a later number than the installed `versionName` (`UpdateRules`; a `-dev+<commit>` build of the same number is not
-  offered that release). Pre-releases count: the CI publishes every release as one. Self packs (`flipendo-droid-selfpack.apk`)
+  offered that release). Pre-releases count too: the CI published every release before 1.0 as one. Self packs (`flipendo-droid-selfpack.apk`)
   are never published or offered; a self pack user who updates gets the light build over it and keeps the game data the self pack
   already unpacked.
 - **Permissions.** `INTERNET` and `REQUEST_INSTALL_PACKAGES`. The first time, Android wants "Install unknown apps" allowed for

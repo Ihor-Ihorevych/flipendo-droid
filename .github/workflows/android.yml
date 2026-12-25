@@ -108,9 +108,56 @@ jobs:
         with:
           name: Flipendo Droid ${{ steps.version.outputs.version }} (${{ steps.version.outputs.date }})
           files: android/dist/flipendo-droid.apk
-          prerelease: true
-          generate_release_notes: true
+          make_latest: true
+          generate_release_notes: true # what changed: the changelog link after the text below
+          # The app's update window shows the first 900 characters as plain text (UpdateRules.excerpt): keep the start simple.
+          # The same steps are in README.md (Install): change both.
           body: |
-            The light build: **no game data inside**. You need your own copy of the PC game (2001): copy its folder to the phone
-            (Internal storage / FlipendoHP, or anywhere and pick it with Choose folder). Steps, controls and settings: README.
-            Android 10+, 64-bit. News and help: https://t.me/flipendodroid
+            The Harry Potter games from your childhood, straight on your Android phone. Free and open source.
+
+            Trailer: https://youtu.be/yxB7sArq9gw
+
+            Six games in one app:
+            - Philosopher's / Sorcerer's Stone (PC, 2001)
+            - Chamber of Secrets (PC, 2002)
+            - Prisoner of Azkaban (PC, 2004)
+            - Philosopher's Stone (PlayStation, 2001)
+            - Chamber of Secrets (PlayStation, 2002)
+            - Chamber of Secrets (PlayStation 2, 2002)
+
+            The PC and PS2 versions run natively, the PS1 versions in a built-in emulator. Play with touch controls or a gamepad.
+
+            You need your own original game files: the app contains no game data. Android 10 or newer, 64-bit.
+
+            Updating? Install it over your old version, or use Update in the app: your games and saves stay as they are.
+
+            Harry Potter 1 and 2 (PC) can be played from start to end. Harry Potter 3 and the console versions are newer and still have some rough spots: tell us what you find.
+
+            ## Install
+
+            1. Download **flipendo-droid.apk** below, open it on the phone and allow the installation when Android asks.
+            2. Start Flipendo once, so that its folder exists.
+            3. Connect the phone to a computer (file transfer mode) and copy your game into `Android/data/io.github.flipendo.spike/files`:
+
+            | Game | Folder | What to copy |
+            |---|---|---|
+            | Harry Potter 1, 2, 3 (PC) | `FlipendoHP`, `FlipendoHP2`, `FlipendoHP3` | the installed game folder (with `System`, `Maps`, `Textures`...) |
+            | Harry Potter 1, 2 (PS1) | `FlipendoPS1/HP1`, `FlipendoPS1/HP2` | your disc image: BIN/CUE, CHD, ISO or MDF/MDS |
+            | Harry Potter 2 (PS2) | `FlipendoPS2/HP2` | your disc image: ISO or BIN/CUE. European disc only (SLES-51192) |
+
+            4. Start Flipendo, pick the game and press **Play**. The PS2 game is prepared on the phone the first time, which takes some minutes.
+
+            Is the game somewhere else on the phone or on an SD card? Tap **Choose folder** and pick it.
+
+            **Uninstalling the app deletes its folder, with your games and saves.** Updating keeps it.
+
+            Controls, settings and tips: [README](https://github.com/Ihor-Ihorevych/flipendo-droid#readme)
+
+            ## Good to know
+
+            - What works and what doesn't yet, game by game: [Status](https://github.com/Ihor-Ihorevych/flipendo-droid#status).
+            - Slow phone? Lower the render scale in Settings.
+
+            News, help and bug reports: https://t.me/flipendodroid
+
+            Flipendo is a free fan project, not affiliated with or endorsed by Warner Bros. or Electronic Arts.
