@@ -123,6 +123,8 @@ public class FlipendoActivity extends SDLActivity {
     static final float[] CAMERA_SENS_STEPS = { 0.25f, 0.5f, 0.75f, 1f, 1.5f, 2f, 3f };
     /** Settings > Controls: no cutscene skip (SKIP button, Y held on a pad) and no save button / pad save: play as the game was made. */
     static boolean noSkip = false, noQuickSave = false;
+    /** Settings > Hide buttons with a gamepad: the toolbar goes while a gamepad is there (Start is its menu button, Select its settings). */
+    static boolean hideBarWithPad = false;
     /** Settings > Controls > Vibration: the on-screen buttons tick, and the phone or the gamepad vibrates on a hit and on a hard landing (Haptics). */
     static boolean vibration = true;
     /** Settings > Game > Performance log: frame phase timings in the log (for a report from a slow phone). */
@@ -328,7 +330,7 @@ public class FlipendoActivity extends SDLActivity {
     private void saveScales() {
         getSharedPreferences("flipendo", MODE_PRIVATE).edit()
                 .putFloat("renderScale", surfaceScale).putFloat("uiScale", uiScale)
-                .putFloat(fovPrefKey(), fovOffset).putBoolean("debugMode", debugMode).putBoolean("showFps", showFps).putBoolean("autoJump", autoJump).putBoolean("invertWand", invertWand).putFloat("wandSens", wandSens).putFloat("cameraSens", cameraSens).putBoolean("noSkip", noSkip).putBoolean("noQuickSave", noQuickSave).putBoolean("vibration", vibration).putBoolean("perfLog", perfLog).putBoolean("firstPerson", firstPerson).putInt("fpsLimit", fpsLimit).apply();
+                .putFloat(fovPrefKey(), fovOffset).putBoolean("debugMode", debugMode).putBoolean("showFps", showFps).putBoolean("autoJump", autoJump).putBoolean("invertWand", invertWand).putFloat("wandSens", wandSens).putFloat("cameraSens", cameraSens).putBoolean("noSkip", noSkip).putBoolean("noQuickSave", noQuickSave).putBoolean("hideBarWithPad", hideBarWithPad).putBoolean("vibration", vibration).putBoolean("perfLog", perfLog).putBoolean("firstPerson", firstPerson).putInt("fpsLimit", fpsLimit).apply();
     }
 
     /** Resizes the render surface (the engine rebuilds its scene textures and swapchain for the new size). */
@@ -774,6 +776,7 @@ public class FlipendoActivity extends SDLActivity {
         cameraSens = prefs.getFloat("cameraSens", 1f);
         noSkip = prefs.getBoolean("noSkip", false);
         noQuickSave = prefs.getBoolean("noQuickSave", false);
+        hideBarWithPad = prefs.getBoolean("hideBarWithPad", false);
         vibration = prefs.getBoolean("vibration", true);
         applyPerfLog(prefs.getBoolean("perfLog", false), false);
         applyFirstPerson(prefs.getBoolean("firstPerson", false), false);
@@ -910,14 +913,16 @@ public class FlipendoActivity extends SDLActivity {
             super.onAttachedToWindow();
             requestApplyInsets(); // the safe area (onApplyWindowInsets)
             post(poll);
+            checkPads();
             android.hardware.input.InputManager im = (android.hardware.input.InputManager) getContext().getSystemService(android.content.Context.INPUT_SERVICE);
             if (im != null) {
                 // the pad in use was unplugged: let go of what it held (padLost)
                 padListener = new android.hardware.input.InputManager.InputDeviceListener() {
-                    @Override public void onInputDeviceAdded(int id) { }
-                    @Override public void onInputDeviceChanged(int id) { }
+                    @Override public void onInputDeviceAdded(int id) { checkPads(); }
+                    @Override public void onInputDeviceChanged(int id) { checkPads(); }
                     @Override public void onInputDeviceRemoved(int id) {
                         if (id == padDevice) padLost();
+                        checkPads();
                     }
                 };
                 im.registerInputDeviceListener(padListener, null);
@@ -939,6 +944,7 @@ public class FlipendoActivity extends SDLActivity {
         boolean visible(Btn b) {
             if (b == exit) return creatureShown && !menuShown && !cutsceneShown && !layoutEdit && !settingsOpen;
             if (b == talk) return captainShown && !creatureShown && !menuShown && !cutsceneShown && !layoutEdit && !settingsOpen;
+            if (isBarButton(b) && barHidden()) return false;
             // Carpe is Ron's spell: the button is there only while the player is Ron (the layout editor shows it always, to place it)
             if (b == spell) return isHp3Game() && (layoutEdit || (((FlipendoActivity) getContext()).hp3PlayerIsRon() && !menuShown && !lessonShown && !cutsceneShown && !settingsOpen));
             if (layoutEdit) return b != skip; // the layout editor shows every control
@@ -952,6 +958,33 @@ public class FlipendoActivity extends SDLActivity {
                 if (a == b) return dpadMode && game;
             }
             return game;
+        }
+
+        boolean padConnected;   // a gamepad is there, used or not (a handheld's own is always)
+        boolean touchedSincePad; // the screen was touched after the pad's last input: the toolbar is back until the pad is used again
+
+        /** Whether a gamepad is connected (or built in). */
+        static boolean anyPad() {
+            for (int id : InputDevice.getDeviceIds()) {
+                InputDevice d = InputDevice.getDevice(id);
+                if (d != null && !d.isVirtual() && (d.getSources() & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD) return true;
+            }
+            return false;
+        }
+
+        void checkPads() {
+            boolean now = anyPad();
+            if (now == padConnected) return;
+            padConnected = now;
+            invalidate();
+        }
+
+        /** The toolbar's buttons, and Carpe under it (pulling fire crabs is an extra: the game picks the spell itself). */
+        boolean isBarButton(Btn b) { return b == gear || b == save || b == skip || b == menu || b == spell; }
+
+        /** Settings > Hide buttons with a gamepad. A touch always brings the toolbar back, so nobody is left without it. */
+        boolean barHidden() {
+            return hideBarWithPad && !layoutEdit && !touchedSincePad && (padActive || padConnected);
         }
 
         final android.graphics.Path arrowPath = new android.graphics.Path();
@@ -1141,6 +1174,10 @@ public class FlipendoActivity extends SDLActivity {
         }
 
         void padUsed() {
+            if (touchedSincePad) {
+                touchedSincePad = false;
+                invalidate();
+            }
             if (!padActive) {
                 padActive = true;
                 setLessonTimeScale(1.35f); // drawing a spell with a stick takes longer than with a finger
@@ -1263,6 +1300,8 @@ public class FlipendoActivity extends SDLActivity {
                         key(KeyEvent.KEYCODE_SPACE, down); // a storybook page: Space skips it (the pad has no Space)
                     } else if (down && !menuShown && !lessonShown && !noQuickSave && !isHp3Game()) {
                         nativeRequestSave();
+                    } else if (isHp3Game() && !settingsOpen && !promptOpen && ((!menuShown && !lessonShown) || !down)) {
+                        key(KeyEvent.KEYCODE_C, down); // HP3: the next of Harry, Ron and Hermione, as the toolbar's button
                     }
                     return true;
                 case KeyEvent.KEYCODE_BUTTON_START:
@@ -1662,7 +1701,7 @@ public class FlipendoActivity extends SDLActivity {
         // The port's settings panel: the entry the pad is on
         static final int SET_RENDER = 0, SET_UI = 1, SET_FOV = 2, SET_FPS = 3, SET_SEG = 4, SET_JUMP = 5, SET_MOD = 7,
                 SET_DEBUG = 8, SET_TELEGRAM = 9, SET_DONE = 10, SET_RENDERER = 11, SET_FPS_LIMIT = 12, SET_LAYOUT = 13, SET_HELP = 14, SET_INVERT = 15, SET_FIRST = 17,
-                SET_TAB = 18 /* 18..20: the pages */, SET_NOSKIP = 21, SET_NOSAVE = 22, SET_FIX = 23, SET_PERF = 24, SET_WANDSENS = 25, SET_CAMERASENS = 26, SET_PICTURE = 27, SET_GFX = 28, SET_LOGS = 29, SET_VIBRATION = 30;
+                SET_TAB = 18 /* 18..20: the pages */, SET_NOSKIP = 21, SET_NOSAVE = 22, SET_FIX = 23, SET_PERF = 24, SET_WANDSENS = 25, SET_CAMERASENS = 26, SET_PICTURE = 27, SET_GFX = 28, SET_LOGS = 29, SET_VIBRATION = 30, SET_HIDEBAR = 31;
         int settingsFocus = -1;
         final java.util.List<android.graphics.RectF> setRects = new java.util.ArrayList<>();
         final java.util.List<Integer> setIds = new java.util.ArrayList<>();
@@ -1694,6 +1733,7 @@ public class FlipendoActivity extends SDLActivity {
             addEntry(autoJumpBtn, SET_JUMP);
             if (aimStick() || isHp2Game()) addEntry(invertBtn, SET_INVERT);
             addEntry(layoutBtn, SET_LAYOUT);
+            addEntry(hideBarBtn, SET_HIDEBAR);
             addEntry(noSkipBtn, SET_NOSKIP);
             addEntry(noSaveBtn, SET_NOSAVE);
             addEntry(vibrationBtn, SET_VIBRATION);
@@ -1776,6 +1816,7 @@ public class FlipendoActivity extends SDLActivity {
                 case SET_NOSKIP: noSkip = !noSkip; activity.saveScales(); break;
                 case SET_NOSAVE: noQuickSave = !noQuickSave; activity.saveScales(); break;
                 case SET_VIBRATION: toggleVibration(); break;
+                case SET_HIDEBAR: toggleHideBar(); break;
                 case SET_WANDSENS: cycleWandSens(); break;
                 case SET_CAMERASENS: cycleCameraSens(); break;
                 case SET_FIRST: activity.applyFirstPerson(!firstPerson, true); break;
@@ -1979,7 +2020,7 @@ public class FlipendoActivity extends SDLActivity {
         static final String[] TAB_NAMES = { tr("Display"), tr("Controls"), tr("Game") };
         int settingsTab;         // the page of the settings panel: 0 Display, 1 Controls, 2 Game
         final android.graphics.RectF[] tabRects = { new android.graphics.RectF(), new android.graphics.RectF(), new android.graphics.RectF() };
-        final android.graphics.RectF noSkipBtn = new android.graphics.RectF(), noSaveBtn = new android.graphics.RectF(), vibrationBtn = new android.graphics.RectF(), perfBtn = new android.graphics.RectF(), pictureBtn = new android.graphics.RectF();
+        final android.graphics.RectF noSkipBtn = new android.graphics.RectF(), noSaveBtn = new android.graphics.RectF(), vibrationBtn = new android.graphics.RectF(), hideBarBtn = new android.graphics.RectF(), perfBtn = new android.graphics.RectF(), pictureBtn = new android.graphics.RectF();
         String leftSection = "", rightSection = "";
         float secLeftY, secRightY, pageTop;
         // the page's content scrolls inside the viewport (a larger text size makes it taller than the card)
@@ -2164,7 +2205,7 @@ public class FlipendoActivity extends SDLActivity {
         float layoutPageRows(float y0) {
             float h = lh;
             for (android.graphics.RectF r : new android.graphics.RectF[] { fpBtn, fpsBtn, segStick, segDpad, autoJumpBtn, invertBtn, layoutBtn,
-                    modBtn, rendererBtn, debugBtn, gfxBtn, logsBtn, fixBtn, perfBtn, noSkipBtn, noSaveBtn, vibrationBtn, wandSensBtn, cameraSensBtn, pictureBtn }) r.setEmpty();
+                    modBtn, rendererBtn, debugBtn, gfxBtn, logsBtn, fixBtn, perfBtn, noSkipBtn, noSaveBtn, vibrationBtn, hideBarBtn, wandSensBtn, cameraSensBtn, pictureBtn }) r.setEmpty();
             float rowH = 0.115f * h, rowGap = 0.02f * h;
             float knobR = 0.026f * lu;
             sliderX0 = colL0 + knobR;
@@ -2206,6 +2247,8 @@ public class FlipendoActivity extends SDLActivity {
                 yl += rowH + rowGap;
                 layoutBtn.set(colL0, yl, colL1, yl + rowH);
                 yl += rowH + rowGap;
+                hideBarBtn.set(colL0, yl, colL1, yl + rowH);
+                yl += rowH + rowGap;
                 noSkipBtn.set(colR0, yr, colR1, yr + rowH);
                 yr += rowH + rowGap;
                 if (!isHp3Game()) { // HP3 has no quick save: its saves are made from the game's own menus
@@ -2241,6 +2284,12 @@ public class FlipendoActivity extends SDLActivity {
             return Math.max(yl, yr);
         }
 
+        void toggleHideBar() {
+            hideBarWithPad = !hideBarWithPad;
+            ((FlipendoActivity) getContext()).saveScales();
+            invalidate();
+        }
+
         /** A tap (lifted without a scroll) on the page's content. */
         void settingsContentTap(float x, float y) {
             FlipendoActivity activity = (FlipendoActivity) getContext();
@@ -2254,6 +2303,8 @@ public class FlipendoActivity extends SDLActivity {
             } else if (noSaveBtn.contains(x, y)) {
                 noQuickSave = !noQuickSave;
                 activity.saveScales();
+            } else if (hideBarBtn.contains(x, y)) {
+                toggleHideBar();
             } else if (vibrationBtn.contains(x, y)) {
                 toggleVibration();
             } else if (segStick.contains(x, y)) {
@@ -2485,6 +2536,7 @@ public class FlipendoActivity extends SDLActivity {
                 if (!autoJumpBtn.isEmpty()) drawSwitchRow(c, autoJumpBtn, tr("Auto jump"), tr("Harry jumps by himself at ledges"), autoJump, false);
                 drawSwitchRow(c, invertBtn, tr("Invert wand"), tr("Flip the wand's up/down aim"), invertWand, false);
                 drawValueRow(c, layoutBtn, tr("Control layout"), tr("Move and resize the buttons"), tr("Edit"), false);
+                drawSwitchRow(c, hideBarBtn, tr("Hide buttons with a gamepad"), tr("Start: menu, Select: settings"), hideBarWithPad, false);
                 drawSwitchRow(c, noSkipBtn, tr("No cutscene skip"), tr("No SKIP button, no hold-Y skip"), noSkip, false);
                 if (!noSaveBtn.isEmpty()) drawSwitchRow(c, noSaveBtn, tr("No quick save"), tr("No save button, no pad save"), noQuickSave, false);
                 if (!wandSensBtn.isEmpty()) drawValueRow(c, wandSensBtn, tr("Wand sensitivity"), tr("How fast the wand stick turns the camera"), Math.round(wandSens * 100f) + "%", false);
@@ -2874,6 +2926,11 @@ public class FlipendoActivity extends SDLActivity {
                 case MotionEvent.ACTION_DOWN:
                 case MotionEvent.ACTION_POINTER_DOWN: {
                     float x = e.getX(idx), y = e.getY(idx);
+                    boolean barWasHidden = barHidden();
+                    if (!touchedSincePad) {
+                        touchedSincePad = true;
+                        invalidate();
+                    }
                     if (padActive) {
                         padActive = false; // a touch: the on-screen controls are back
                         setLessonTimeScale(1f);
@@ -2938,6 +2995,7 @@ public class FlipendoActivity extends SDLActivity {
                         break;
                     }
                     Btn b = hitButton(x, y);
+                    if (barWasHidden && isBarButton(b)) b = null; // the touch that brings the toolbar back presses nothing on it
                     if (b != null) {
                         roles.put(id, Role.BUTTON);
                         b.pointer = id;
@@ -3543,15 +3601,7 @@ public class FlipendoActivity extends SDLActivity {
             line.setStrokeJoin(Paint.Join.MITER);
         }
 
-        @Override
-        protected void onDraw(Canvas c) {
-            float u = Math.min(getWidth(), getHeight());
-            if (layoutEdit) {
-                fill.setColor(0x66000000);
-                c.drawRect(0, 0, getWidth(), getHeight(), fill);
-            }
-
-            // top right: the toolbar, 30% visible (gear | save or skip | menu)
+        void drawToolbar(Canvas c) {
             int layer = c.saveLayerAlpha(toolbar.left - 4f, toolbar.top - 4f, toolbar.right + 4f, toolbar.bottom + 4f, 77);
             float tr = toolbar.height() / 2f;
             fill.setColor(DISC);
@@ -3592,6 +3642,18 @@ public class FlipendoActivity extends SDLActivity {
                 }
             }
             c.restoreToCount(layer);
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            float u = Math.min(getWidth(), getHeight());
+            if (layoutEdit) {
+                fill.setColor(0x66000000);
+                c.drawRect(0, 0, getWidth(), getHeight(), fill);
+            }
+
+            // top right: the toolbar, 30% visible (gear | save or skip | menu)
+            if (!barHidden()) drawToolbar(c);
             drawFps(c);
 
             // bottom left: the arrows on one round pad

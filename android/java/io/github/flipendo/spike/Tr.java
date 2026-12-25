@@ -403,6 +403,8 @@ final class Tr {
         { "No text files of the game in this folder: choose the folder with HpMenu, HpDialog... in the game's language", "В этой папке нет текстов игры: выберите папку с HpMenu, HpDialog... на нужном языке", "У цій теці немає текстів гри: виберіть теку з HpMenu, HpDialog... потрібною мовою", "У гэтай папцы няма тэкстаў гульні: выберыце папку з HpMenu, HpDialog... на патрэбнай мове" },
         { "Vibration", "Вибрация", "Вібрація", "Вібрацыя" },
         { "Buttons, hits and hard landings", "Кнопки, удары и жёсткие приземления", "Кнопки, удари та жорсткі приземлення", "Кнопкі, удары і жорсткія прызямленні" },
+        { "Hide buttons with a gamepad", "Скрывать кнопки с геймпадом", "Ховати кнопки з геймпадом", "Хаваць кнопкі з геймпадам" },
+        { "Start: menu, Select: settings", "Start: меню, Select: настройки", "Start: меню, Select: налаштування", "Start: меню, Select: налады" },
     };
 
     /** Georgian and Latvian: { English, Georgian, Latvian }. */
@@ -681,6 +683,8 @@ final class Tr {
         { "No text files of the game in this folder: choose the folder with HpMenu, HpDialog... in the game's language", "ამ საქაღალდეში თამაშის ტექსტები არ არის: აირჩიეთ საქაღალდე HpMenu, HpDialog... სასურველ ენაზე", "Šajā mapē nav spēles tekstu: izvēlieties mapi ar HpMenu, HpDialog... vajadzīgajā valodā" },
         { "Vibration", "ვიბრაცია", "Vibrācija" },
         { "Buttons, hits and hard landings", "ღილაკები, დარტყმა და ძლიერი დაშვება", "Pogas, trāpījumi un cieta nolaišanās" },
+        { "Hide buttons with a gamepad", "ღილაკების დამალვა გეიმპადით", "Slēpt pogas ar spēļu pulti" },
+        { "Start: menu, Select: settings", "Start: მენიუ, Select: პარამეტრები", "Start: izvēlne, Select: iestatījumi" },
     };
 
     /** German and Spanish: { English, German, Spanish }. */
@@ -985,6 +989,8 @@ final class Tr {
         { "No text files of the game in this folder: choose the folder with HpMenu, HpDialog... in the game's language", "Keine Spieltexte in diesem Ordner: wähle den Ordner mit HpMenu, HpDialog... in der gewünschten Sprache", "No hay textos del juego en esta carpeta: elige la carpeta con HpMenu, HpDialog... en el idioma deseado" },
         { "Vibration", "Vibration", "Vibración" },
         { "Buttons, hits and hard landings", "Tasten, Treffer und harte Landungen", "Botones, golpes y aterrizajes fuertes" },
+        { "Hide buttons with a gamepad", "Tasten mit Gamepad ausblenden", "Ocultar botones con mando" },
+        { "Start: menu, Select: settings", "Start: Menü, Select: Einstellungen", "Start: menú, Select: ajustes" },
     };
 
     /** Brazilian and European Portuguese: { English, pt-BR, pt-PT }. */
@@ -1290,6 +1296,8 @@ final class Tr {
         { "No text files of the game in this folder: choose the folder with HpMenu, HpDialog... in the game's language", "Nenhum arquivo de texto do jogo nesta pasta: escolha a pasta com HpMenu, HpDialog... no idioma do jogo", "Nenhum ficheiro de texto do jogo nesta pasta: escolha a pasta com HpMenu, HpDialog... no idioma do jogo" },
         { "Vibration", "Vibração", "Vibração" },
         { "Buttons, hits and hard landings", "Botões, golpes e quedas fortes", "Botões, golpes e quedas fortes" },
+        { "Hide buttons with a gamepad", "Ocultar botões com controle", "Ocultar botões com comando" },
+        { "Start: menu, Select: settings", "Start: menu, Select: configurações", "Start: menu, Select: definições" },
     };
 
     /** Slovenian: { English, Slovenian }. */
@@ -1595,5 +1603,7 @@ final class Tr {
         { "No text files of the game in this folder: choose the folder with HpMenu, HpDialog... in the game's language", "V tej mapi ni besedilnih datotek igre: izberi mapo s HpMenu, HpDialog... v jeziku igre" },
         { "Vibration", "Vibriranje" },
         { "Buttons, hits and hard landings", "Gumbi, zadetki in trdi pristanki" },
+        { "Hide buttons with a gamepad", "Skrij gumbe z igralnim ploščkom" },
+        { "Start: menu, Select: settings", "Start: meni, Select: nastavitve" },
     };
 }

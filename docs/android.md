@@ -295,10 +295,10 @@ A gamepad works without setup: its events are taken in `FlipendoActivity.dispatc
 | Right stick | camera (relative mouse); aims with the movement mod | moves the cursor | moves the wand |
 | A, LB or LT | jump; skips a cutscene | A: click | |
 | X, RB or RT (held) | the wand | | draws |
-| Y | save | | |
+| Y | save; HP3: the next of Harry, Ron and Hermione; in a cutscene, held: skip | | |
 | B or Start | Esc (pause menu) | back | |
 
-While the pad is in use the on-screen arrows, wand and jump are hidden; touching the screen brings them back. B also closes the settings panel. In menus the overlay draws a cursor (the game draws none on a touch screen) and A moves the game's cursor there before it presses, a frame later, as the menus need.
+While the pad is in use the on-screen arrows, wand and jump are hidden; touching the screen brings them back. *Hide buttons with a gamepad* (Settings > Controls, off by default, `hideBarWithPad`) hides the toolbar and HP3's CARPE button too, from the start while a gamepad is connected or built in: Start is the menu button and Select opens the settings. A touch brings them back until the pad is used again, and that first touch presses nothing on the toolbar. TALK and EXIT stay: the pad has no button for them. B also closes the settings panel. In menus the overlay draws a cursor (the game draws none on a touch screen) and A moves the game's cursor there before it presses, a frame later, as the menus need.
 
 Touch and cursor positions go to the engine as view pixels times the render scale, so the render surface must have the view's shape. It is sized from the surface view's own size once laid out (before that, the display's real size), never from `getDisplayMetrics()`: that is the area the system bars leave, a navigation bar shorter on handhelds and tablets, whose bar sits below in landscape. The full-screen view stretched the shorter surface and the menu cursor clicked below where it was drawn (players aimed a little higher). The log report's `game view:` line shows the view and surface sizes.
 
