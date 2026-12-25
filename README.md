@@ -23,6 +23,11 @@
 </p>
 
 <p align="center">
+  <a href="https://youtu.be/yxB7sArq9gw"><img src="images/screenshots/trailer.jpg" alt="Watch the Flipendo 1.0 trailer on YouTube" width="100%"></a><br>
+  <a href="https://youtu.be/yxB7sArq9gw"><b>▶ Watch the Flipendo 1.0 trailer</b></a>
+</p>
+
+<p align="center">
   <img src="images/screenshots/grand-staircase.jpg" alt="The grand staircase in the first level" width="100%">
 </p>
 
