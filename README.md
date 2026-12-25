@@ -47,6 +47,9 @@ screen and support for gamepads. One app plays them all: pick the game on the st
   CHD, ISO, or Alcohol MDF/MDS) in the built-in open-source [SwanStation](https://github.com/libretro/swanstation)
   emulator, with an open BIOS included, so no Sony BIOS is needed. Pick the folder or the image file in the tab; there is an
   on-screen PS1 pad and gamepad support. New: in-game memory-card saves are not checked yet (save states work).
+- **PlayStation 2 version of Harry Potter 2**: the **PS2** tab plays your own disc (ISO, BIN/CUE, or the unpacked files)
+  without an emulator: the first time, the phone translates the game's code for itself, which takes some minutes, once.
+  It needs the European disc (**SLES-51192**). It is new, see [Status](#status).
 
 ## What you need
 
@@ -54,6 +57,8 @@ screen and support for gamepads. One app plays them all: pick the game on the st
   and `Music` in it. HP1 is `System/HP.exe`, HP2 is `System/Game.exe`, HP3 is `System/Core.u` and its `Maps`. The app contains no game data. The US and UK
   releases work, and other language editions usually do; if yours is not recognised, tell us in the
   [Telegram group](https://t.me/flipendodroid).
+- **For the console versions**, an image of your own disc: Harry Potter 1 or 2 for PlayStation 1, or the European Harry
+  Potter 2 (SLES-51192) for PlayStation 2.
 - **An Android phone or tablet**: Android 10 or newer, 64-bit (almost every phone from the last few years).
 
 ## Install
@@ -62,15 +67,21 @@ screen and support for gamepads. One app plays them all: pick the game on the st
    [Releases](https://github.com/Ihor-Ihorevych/flipendo-droid/releases) page (open the link on the phone, or
    download it on a computer and copy it over).
 2. **Install it.** Open the APK on the phone and allow installing apps from that source when Android asks.
-3. **Copy the game to the phone.** Connect the phone to the computer (file transfer mode) and copy the game folder to the
-   phone, anywhere you like: internal storage or an SD card. The easiest places are a folder named **FlipendoHP**
-   (Harry Potter 1), **FlipendoHP2** (Harry Potter 2) and **FlipendoHP3** (Harry Potter 3) in the internal storage, so
-   that each holds its own `System`, `Maps` and so on: the app finds them there by itself.
-4. **Start Flipendo.** Allow **All files access** when it asks (the app needs it to read the games), then open it again.
-   On the start screen pick **Harry Potter 1**, **2** or **3**. If that game isn't in its folder, tap **Choose folder**
-   and pick the folder you copied (or the folder it is in); each game remembers its own folder. For Harry Potter 3 the
-   release page also has a **data zip** (the game's maps, textures, sounds and music without the Windows files): unpack it
-   on the phone (or on the computer and copy it over) and choose the unpacked folder in the launcher.
+3. **Copy the game to the phone.** Start Flipendo once, so that its folder exists. Then connect the phone to the computer
+   (file transfer mode) and copy the game folder into `Android/data/io.github.flipendo.spike/files`, under the name the app
+   looks for; it finds the game there by itself and needs no storage permission:
+
+   | Game | Folder |
+   |---|---|
+   | Harry Potter 1, 2, 3 (PC) | `FlipendoHP`, `FlipendoHP2`, `FlipendoHP3`, each with its own `System`, `Maps` and so on |
+   | Harry Potter 1, 2 (PS1) | `FlipendoPS1/HP1`, `FlipendoPS1/HP2` |
+   | Harry Potter 2 (PS2) | `FlipendoPS2/HP2` |
+
+   Copy from a computer: on Android 11 and newer the phone's own file managers can't open that folder. **Uninstalling the app
+   deletes it, with your saves**; updating keeps it.
+4. **Start Flipendo** and pick the game on the start screen (the console versions are in the **PS1** and **PS2** tabs). Is the
+   game somewhere else on the phone or on an SD card? Tap **Choose folder**, allow **All files access** when Android asks, and
+   pick the folder you copied (or the folder it is in). Each game remembers its own folder.
 5. **Pick what to play** (HP2): *New game*, or one of six save slots with the picture of the level you were in. Then
    *Play*.
 
@@ -163,6 +174,9 @@ polishing. While you steer a rabbit or a dragon, an exit button ends it (the gam
 
 Not yet: the controls page of the game's own Options shows empty rows (the keys can't be changed on a phone anyway).
 
+**Harry Potter 2 (PlayStation 2)**: new, so expect rough spots. It ran at its full speed, 50 fps, in our test on a POCO X6 Pro;
+slower phones may not keep up. Lower the resolution in the PS2 settings if yours doesn't. Tell us how it runs on your phone.
+
 ### Tested phones
 
 | Phone | |
@@ -209,8 +223,8 @@ This is the Android port of [Flipendo](https://github.com/kroplabeskidu/flipendo
 modern renderers, mods) on top of [SurrealEngine](https://github.com/dpjudas/SurrealEngine), an open-source
 reimplementation of Unreal Engine 1. Improvements to the games themselves come from Flipendo and are merged in regularly.
 Harry Potter 3 runs on [R3paro](https://github.com/Ihor-Ihorevych/r3paro), a separate engine written in Rust, and the PS1
-versions on the [SwanStation](https://github.com/libretro/swanstation) emulator. Flipendo itself (HP1 and HP2 on a PC)
-builds like this:
+versions on the [SwanStation](https://github.com/libretro/swanstation) emulator. The PS2 version is translated for the phone by
+[ps2-native-recomp](https://github.com/exoteric33/ps2-native-recomp). Flipendo itself (HP1 and HP2 on a PC) builds like this:
 
 ```sh
 git clone --recursive https://github.com/kroplabeskidu/flipendo
