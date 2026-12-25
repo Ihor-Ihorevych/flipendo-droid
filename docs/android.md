@@ -298,7 +298,7 @@ A gamepad works without setup: its events are taken in `FlipendoActivity.dispatc
 | Y | save | | |
 | B or Start | Esc (pause menu) | back | |
 
-While the pad is in use the on-screen arrows, wand and jump are hidden; touching the screen brings them back. B also closes the settings panel. In menus the overlay draws a cursor (the game draws none on a touch screen) and A moves the game's cursor there before it presses, a frame later, as the menus need.
+While the pad is in use the on-screen arrows, wand and jump are hidden; touching the screen brings them back. B also closes the settings panel. In menus the overlay draws a cursor (the game draws none on a touch screen) and A moves the game's cursor there before it presses, a frame later, as the menus need. The d-pad steps through the menu's items (`nativeMenuItems`); in HP3, left and right stay in the row, and up and down go to the nearest item above or below (`nextBox`).
 
 Touch and cursor positions go to the engine as view pixels times the render scale, so the render surface must have the view's shape. It is sized from the surface view's own size once laid out (before that, the display's real size), never from `getDisplayMetrics()`: that is the area the system bars leave, a navigation bar shorter on handhelds and tablets, whose bar sits below in landscape. The full-screen view stretched the shorter surface and the menu cursor clicked below where it was drawn (players aimed a little higher). The log report's `game view:` line shows the view and surface sizes.
 

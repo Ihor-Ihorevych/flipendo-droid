@@ -1584,6 +1584,29 @@ public class FlipendoActivity extends SDLActivity {
             return best;
         }
 
+        /**
+         * HP3's menus, whose items differ much in width: the nearest rectangle that way from another, the gap between the two to the
+         * side counting double; sideways only within the same row, up and down only out of it. Its index, or -1.
+         */
+        static int nextBox(java.util.List<android.graphics.RectF> rects, int from, int dx, int dy) {
+            android.graphics.RectF f = rects.get(from);
+            int best = -1;
+            float bestScore = Float.MAX_VALUE;
+            for (int i = 0; i < rects.size(); i++) {
+                android.graphics.RectF r = rects.get(i);
+                float ahead = (r.centerX() - f.centerX()) * dx + (r.centerY() - f.centerY()) * dy;
+                float gap = dx != 0 ? 0f : Math.max(0f, Math.max(r.left - f.right, f.left - r.right));
+                boolean sameRow = r.top < f.bottom && r.bottom > f.top;
+                if (i == from || ahead < 1f || sameRow != (dx != 0)) continue;
+                float score = ahead + 2f * gap;
+                if (score < bestScore) {
+                    bestScore = score;
+                    best = i;
+                }
+            }
+            return best;
+        }
+
         // The game's menu: the item the pad is on (index into the last list), its rectangle in view pixels and kind
         int menuFocus = -1;
         int menuFocusKind;
@@ -1631,7 +1654,8 @@ public class FlipendoActivity extends SDLActivity {
                     }
                 }
             } else {
-                next = nextInDirection(menuRects, menuFocusRect.centerX(), menuFocusRect.centerY(), dx, dy, menuFocus);
+                next = isHp3Game() ? nextBox(menuRects, menuFocus, dx, dy)
+                        : nextInDirection(menuRects, menuFocusRect.centerX(), menuFocusRect.centerY(), dx, dy, menuFocus);
             }
             if (next < 0) return;
             menuFocus = next;
