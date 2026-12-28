@@ -43,6 +43,7 @@ public final class Hp3SetupTest {
         // The launcher languages the game has interface texts for (Tr.CODES): ours are German (ger) and Spanish (est) too.
         check("ger".equals(Hp3Setup.gameLanguage("de")) && "est".equals(Hp3Setup.gameLanguage("es")) && "int".equals(Hp3Setup.gameLanguage("en")) && "lav".equals(Hp3Setup.gameLanguage("lv")) && "rsl".equals(Hp3Setup.gameLanguage("ru")) && "ptb".equals(Hp3Setup.gameLanguage("pt-BR")) && "ptp".equals(Hp3Setup.gameLanguage("pt-PT")), "gameLanguages");
         check("slv".equals(Hp3Setup.gameLanguage("sl")), "slovenianLanguage");
+        check("fre".equals(Hp3Setup.gameLanguage("fr")), "frenchLanguage");
         check(x.equals(Hp3Setup.findGame(x, 2)), "findGameUpperSystem");
 
         x = tempDir();

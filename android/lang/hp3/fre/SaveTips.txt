@@ -1,0 +1,104 @@
+[hp3_adv1express]
+Line0=Utilisez les FLÈCHES pour vous déplacer. Les joueurs expérimentés peuvent utiliser les touches A, W, S et D.
+
+[hp3_adv2exppatronum]
+Line0=Quand plusieurs Détraqueurs attaquent à la fois, certains peuvent se glisser derrière Harry. Mieux vaut continuer à tourner - et vous tenir prêt à lancer un sort - jusqu'à être sûr d'avoir vaincu tous les Détraqueurs du groupe.
+
+[hp3_adv3library]
+Line0=Pour passer une scène, appuyez sur la touche ENTRÉE pendant qu'elle se déroule. Les séquences d'apprentissage ne peuvent pas être passées.
+
+[hp3_adv5shack]
+Line0=Face aux diablotins, avancez et reculez pour éviter les pétards surprise qu'ils lancent. Les joueurs expérimentés peuvent utiliser les touches A et D pour faire des pas de côté.
+
+[hp3_adv6paddock]
+Line0=Explorez bien pour trouver secrets et récompenses... et n'oubliez pas que seuls les niveaux des défis de sortilèges peuvent être rejoués.
+
+[hp3_beanbonus]
+Line0=Les friandises ramassées dans la salle bonus des dragées vous serviront à faire des achats à la boutique de Fred et George.
+
+[hp3_buckyexecuted]
+Line0=Pensez à aller de temps en temps dans le menu du jeu (touche Échap) pour consulter la liste des succès. Vous devrez obtenir tous les succès requis pour terminer le jeu.
+
+[hp3_ch1carperetractum]
+Line0=Les joueurs expérimentés peuvent utiliser les touches A et D pour se déplacer sur les côtés. Les touches W et S servent à avancer et à reculer. Tournez et visez avec la souris. Appuyez sur le bouton GAUCHE de la souris pour lancer des sorts et sur le bouton DROIT pour sauter.
+
+[HP3_Ch1CarpeRetractumB]
+Line0=Ramassez le plus possible de Dragées surprises, de Patacitrouilles et de fondants du chaudron. Il vous en faudra pour acheter des objets à la boutique de Fred et George et finir le jeu.
+
+[hp3_ch2draconifors]
+Line0=Les joueurs expérimentés peuvent diriger le lapin Lapifors à la souris. Appuyez sur le bouton DROIT pour faire sauter le lapin et bougez la souris à gauche ou à droite pour tourner. Utilisez les FLÈCHES pour vous déplacer.
+Line1=Beaucoup de secrets et de récompenses ne sont accessibles qu'avec le lapin Lapifors ou le dragon Draconifors.
+
+[HP3_Ch2DraconiforsB]
+Line0=Ramassez le plus possible de Dragées surprises, de Patacitrouilles et de fondants du chaudron. Il vous en faudra pour acheter des objets à la boutique de Fred et George et finir le jeu.
+
+[hp3_ch3glacius]
+Line0=Les salamandres d'Amazonie peuvent cracher des étincelles qui allument des feux. Si vous n'éteignez pas un feu, il en naîtra une nouvelle salamandre.
+
+[HP3_Ch3GlaciusB]
+Line0=Ramassez le plus possible de Dragées surprises, de Patacitrouilles et de fondants du chaudron. Il vous en faudra pour acheter des objets à la boutique de Fred et George et finir le jeu.
+
+[hp3_comc]
+Line0=Les joueurs expérimentés peuvent diriger Buck et le dragon Draconifors à la souris. Appuyez sur le bouton DROIT pour faire battre des ailes à la créature. Bougez la souris à gauche ou à droite pour la guider.
+
+[hp3_darktower]
+Line0=Vous pouvez aller à l'enclos monter des hippogriffes chaque fois que vous vous promenez dans le parc de Poudlard. Il y a cinq parcours à débloquer. Réussissez-les tous pour compléter une série de cartes à collectionner.
+
+[hp3_dementorbattle]
+Line0=Quand vous lancez Expecto Patronum, pensez à maintenir le sort (bouton GAUCHE de la souris) jusqu'à ce que l'anneau de lumière dépasse la moitié de la baguette.
+Line1=Face à plusieurs Détraqueurs à la fois, la souris est parfois plus pratique que le clavier. Bougez-la à gauche ou à droite pour pivoter dans un sens ou dans l'autre. Utilisez le bouton GAUCHE de la souris pour viser et lancer le sort.
+
+[hp3_dungeonhub]
+Line0=Beaucoup de secrets ne se découvrent qu'avec des sorts à plusieurs. Harry, Ron et Hermione doivent lancer leur sort en même temps pour ouvrir ce genre de secret.
+
+[HP3_FA1Ron]
+Line0=Les aventures et les examens finals ne peuvent être rejoués qu'en choisissant le 'marque-page' voulu dans le menu Charger. Les défis de sortilèges peuvent être rejoués chaque fois que vous vous promenez dans le château ou le parc.
+
+[hp3_fa2hermione]
+Line0=Essayez différentes commandes et façons de voler pour tirer le meilleur du dragon Draconifors. Voler n'est pas toujours la meilleure solution.
+
+[hp3_fa3harry]
+Line0=Face à de nombreuses créatures à la fois, vous aurez bien plus de chances de réussir si vous les esquivez. Avancez et reculez pour une esquive simple. Les joueurs expérimentés peuvent faire des pas de côté avec les touches A et D.
+
+[hp3_final]
+Line0=Félicitations ! Vous avez terminé votre troisième année à Poudlard !
+
+[hp3_groundsdada]
+Line0=Des dizaines de secrets sont cachés dans le château et le parc de Poudlard. Essayez de jeter des sorts sur tout ce qui semble intéressant.
+
+[hp3_groundshub]
+Line0=Vous pouvez échanger des Dragées surprises de Bertie Crochue contre des Patacitrouilles et des fondants du chaudron à la boutique de Fred et George (quand ils en ont en stock). Cela vous aidera à acheter certaines cartes à collectionner et certains mots de passe de portraits très chers.
+Line1=Vous devrez accomplir toutes les tâches de la liste des succès pour finir le jeu. Appuyez sur la touche Échap pour ouvrir le menu du jeu. Cliquez ensuite sur l'icône en forme de coche, à droite de l'écran, pour afficher la liste des succès.
+Line2=Beaucoup de secrets ne se découvrent qu'avec des sorts à plusieurs. Harry, Ron et Hermione doivent lancer leur sort en même temps pour ouvrir ce genre de secret.
+Line3=Ramassez le plus possible de Dragées surprises, de Patacitrouilles et de fondants du chaudron. Il vous en faudra pour acheter des objets à la boutique de Fred et George et finir le jeu.
+Line4=Vous pouvez aller à l'enclos monter des hippogriffes chaque fois que vous vous promenez dans le parc de Poudlard. Il y a cinq parcours à débloquer. Réussissez-les tous pour compléter une série de cartes à collectionner.
+
+[hp3_infirmary]
+Line0=Pensez à aller de temps en temps dans le menu du jeu (touche Échap) pour consulter la liste des succès. Vous devrez obtenir tous les succès requis pour terminer le jeu.
+
+[hp3_insidehub]
+Line0=Appuyez sur la touche TAB pour afficher la carte du Maraudeur. Les empreintes dorées indiquent où vous êtes. Servez-vous de la carte pour vous orienter dans le château et le parc de Poudlard.
+Line1=Les raccourcis des portraits permettent d'atteindre aussitôt n'importe quel étage du château. Ils se trouvent dans la petite salle qui donne sur le hall d'entrée, au rez-de-chaussée.
+Line2=Beaucoup d'élèves qui se promènent dans le château et le parc peuvent vous donner des conseils, des rappels et des indices pour trouver des récompenses cachées. Allez simplement les bousculer pour écouter ce qu'ils ont à dire.
+Line3=Si vous réunissez 75 cartes à collectionner, vous débloquerez un bonus...
+
+[hp3_portraitpassword_b]
+Line0=Pensez à retourner de temps en temps à la boutique de Fred et George pour voir s'ils vendent des mots de passe de portraits.
+
+[hp3_portraitpassword_c]
+Line0=Pensez à retourner de temps en temps à la boutique de Fred et George pour voir s'ils vendent des mots de passe de portraits.
+
+[hp3_portraitpassword_d]
+Line0=Pensez à retourner de temps en temps à la boutique de Fred et George pour voir s'ils vendent des mots de passe de portraits.
+
+[hp3_portraitpassword_e]
+Line0=Pour compléter votre collection de cartes, explorez bien le château et le parc de Poudlard, ainsi que les trois défis de sortilèges. Plusieurs cartes peuvent s'acheter à la boutique de Fred et George et auprès des élèves de l'école.
+
+[hp3_portraitPassword_F]
+Line0=Pensez à retourner de temps en temps à la boutique de Fred et George pour voir s'ils vendent des mots de passe de portraits.
+
+[hp3_quidditch]
+Line0=Pour passer une scène, appuyez sur la touche ENTRÉE pendant qu'elle se déroule. Les séquences d'apprentissage ne peuvent pas être passées.
+
+[hp3_whompingwillow]
+Line0=Quand plusieurs Détraqueurs attaquent à la fois, certains peuvent se glisser derrière Harry. Mieux vaut continuer à tourner - et vous tenir prêt à lancer un sort - jusqu'à être sûr d'avoir vaincu tous les Détraqueurs du groupe.

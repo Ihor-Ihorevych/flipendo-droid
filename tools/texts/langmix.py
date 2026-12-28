@@ -13,6 +13,7 @@ import textlib as T
 
 WORDS = {
     "ger": "der die das und ist nicht ich du er sie es wir ihr ein eine einen mit auf für von zu den dem des im auch aber wie wenn dass habe hast hat wird kann mich dich mir dir uns noch nur schon sehr hier da was wer".split(),
+    "fre": "le la les un une des et est pas je tu il elle nous vous ce ça que qui ne dans pour avec sur au du mais comme quand très ici là sont as ai peux".split(),
     "est": "el la los las y es no yo tú él ella nosotros un una con en por para de del al que se lo su sus mi te me pero como cuando muy aquí ahí qué quién está son hay tengo tienes tiene puedo".split(),
     "ptb": "o a os as e é não eu você ele ela nós um uma com em por para de do da dos das ao que se lhe seu sua meu minha pra mas como quando muito aqui ali está são tem tenho posso né cê".split(),
     "ptp": "o a os as e é não eu tu ele ela nós um uma com em por para de do da dos das ao que se lhe seu sua meu minha mas como quando muito aqui ali está são tem tenho posso estás estou".split(),

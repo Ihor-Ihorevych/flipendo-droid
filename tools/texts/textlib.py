@@ -19,6 +19,7 @@ LANGS = {
     "uk": ("ukr", "cp1251"),
     "be": ("bel", "cp1251"),
     "de": ("ger", "cp1252"),
+    "fr": ("fre", "cp1252"),
     "es": ("est", "cp1252"),
     "pt-BR": ("ptb", "cp1252"),
     "pt-PT": ("ptp", "cp1252"),

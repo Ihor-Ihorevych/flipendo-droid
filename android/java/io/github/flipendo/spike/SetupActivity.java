@@ -4210,11 +4210,12 @@ public class SetupActivity extends Activity {
         { "rsl", "Слобожанський (текст)" }, { "ukr", "Українська (текст)" }, { "bel", "Беларуская (текст)" }, { "ger", "Deutsch (Text)" },
         { "est", "Español (texto)" }, { "ptb", "Português (Brasil) (texto)" }, { "ptp", "Português (Portugal) (texto)" },
         { "lav", "Latviešu (teksts)" }, { "geo", "ქართული (ტექსტი)" }, { "slv", "Slovenščina (besedilo)" },
+        { "fre", "Français (texte)" },
     };
     // the launcher's language (Tr.CODES) -> the code of the translation of the games' texts
     private static final String[][] TEXT_OF_LAUNCHER = {
         { "ru", "rsl" }, { "uk", "ukr" }, { "be", "bel" }, { "de", "ger" }, { "es", "est" }, { "pt-BR", "ptb" }, { "pt-PT", "ptp" },
-        { "lv", "lav" }, { "ka", "geo" }, { "sl", "slv" },
+        { "lv", "lav" }, { "ka", "geo" }, { "sl", "slv" }, { "fr", "fre" },
     };
 
     /** Whether a language id is one of the text translations (the old Russian one, or one made for the launcher's languages). */

@@ -9,10 +9,20 @@ writes android/lang/<game>/<code>/<Name>.txt, UTF-8. Ids that were not answered 
 for them), and the script says how many.
 """
 import argparse
+import re
 import sys
 from pathlib import Path
 
 import textlib as T
+
+
+def tidy(code, text):
+    """French: a non-breaking space before ! ? : ; (both engines wrap at plain spaces only), and no oe ligature or curly
+    apostrophe (the HP1/HP2 fonts have no glyph for them)."""
+    if code != "fre":
+        return text
+    text = text.replace("\u0153", "oe").replace("\u0152", "Oe").replace("\u2019", "'")
+    return re.sub(r" +([!?:;])", "\u00a0\\1", text)
 
 
 def main():
@@ -32,7 +42,7 @@ def main():
             if not line.strip() or "\t" not in line:
                 continue
             ident, text = line.split("\t", 1)
-            answers.setdefault(name, {})[ident.lower()] = text.replace("\\t", "\t").rstrip("\r")
+            answers.setdefault(name, {})[ident.lower()] = tidy(a.code, text.replace("\\t", "\t").rstrip("\r"))
     total = missing = 0
     for name, ext in T.GAMES[a.game]["files"]:
         src = T.source_file(a.game, name, ext)

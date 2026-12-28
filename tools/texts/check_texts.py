@@ -27,7 +27,7 @@ FORBIDDEN = {  # letters that do not exist in the language (they give away a Rus
 }
 # the product title is the same in every Russian edition: not a wording choice
 OFFICIAL_TITLES = {"Гарри Поттер и Философский камень"}
-LATIN_LANGS = ("ger", "est", "ptb", "ptp", "lav", "slv")
+LATIN_LANGS = ("ger", "fre", "est", "ptb", "ptp", "lav", "slv")
 
 
 def reference_texts(game):

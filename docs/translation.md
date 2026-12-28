@@ -1,7 +1,7 @@
 # Translating the games' texts
 
 Every game's player-visible text (menus, help, pickups, subtitles, credits headings) can exist in each language of the launcher
-(`Tr.java`: en, ru, uk, be, ka, lv, de, es, pt-BR, pt-PT, sl). The texts are **our own translations**: files that hold only our wording under
+(`Tr.java`: en, ru, uk, be, ka, lv, de, es, pt-BR, pt-PT, sl, fr). The texts are **our own translations**: files that hold only our wording under
 the games' own line ids. The publisher's English (or Russian) text is read from the player's own install while translating and
 checking, and is never copied into the repository.
 
@@ -14,7 +14,7 @@ checking, and is never copied into the repository.
 | `tools/texts/work/` | **gitignored**: the English chunks (the publisher's text) and the translators' answers |
 
 Codes: `rsl` (our Russian, never `rus`, which is the editions' own), `ukr`, `bel`, `ger`, `est` (Spanish), `ptb` (pt-BR), `ptp` (pt-PT),
-`lav`, `geo`, `slv` (Slovenian). HP1 and HP2 read single-byte text on Android: Windows-1252 for `ger est ptb ptp`, Windows-1251 for `rsl ukr bel`,
+`lav`, `geo`, `slv` (Slovenian), `fre` (French). HP1 and HP2 read single-byte text on Android: Windows-1252 for `ger fre est ptb ptp` (`fre` has no `œ`, the fonts lack it: `oe`; `assemble.py` puts a non-breaking space before `! ? : ;`), Windows-1251 for `rsl ukr bel`,
 Windows-1257 for `lav`, Windows-1250 for `slv` (only č š ž are drawn from Noto Sans: the fonts have è, not č, and no š ž), and a table of our own for `geo` (the 33 letters of Mkhedruli in the bytes 0xC0..0xE0, Windows-1252 for the
 rest). The letters the games' fonts lack are drawn from Noto Sans (Noto Sans Georgian for `geo`) by `src/hp1/HP1Cyrillic.cpp`, which
 takes the encoding from `--text-encoding=cp1251|cp1257|cp1250|geo` (`--cyrillic` is `cp1251`); the byte tables are `src/knowwonder/KWTextEncoding.cpp`
@@ -24,7 +24,7 @@ takes the encoding from `--text-encoding=cp1251|cp1257|cp1250|geo` (`--cyrillic`
 
 ## State
 
-HP1 and HP2 exist in all ten languages (`android/lang/hp1|hp2/<code>`), HP3 too (`android/lang/hp3`). `slv` (all three games, and the launcher: `Tr.java` T5) is a first translation too: its glossary (`slv.md`) was written from general knowledge of the Slovenian editions, not from them, and it wants a native reader. `lav` and `geo` (HP1 and HP2) are first
+HP1 and HP2 exist in all eleven languages (`android/lang/hp1|hp2/<code>`), HP3 too (`android/lang/hp3`). `fre` (all three games, and the launcher: `Tr.java` T6) passed `check_texts.py` and one review pass (`REVIEWER.md`, 2026-12-28: about 290 game lines and 14 launcher strings corrected); no native reader has read it yet. `slv` (all three games, and the launcher: `Tr.java` T5) is a first translation too: its glossary (`slv.md`) was written from general knowledge of the Slovenian editions, not from them, and it wants a native reader. `lav` and `geo` (HP1 and HP2) are first
 translations that passed `check_texts.py` and nothing more: their glossaries (`lav.md`, `geo.md`) were written from the HP3 files and are best effort,
 and they want a native reader. The HP3 sets have not been through a review pass either. Georgian letters are wide: a long line can be clipped by
 the box of a menu item (the main menu's "Start Game" is just "დაწყება"), which the character limits of the checker do not catch.

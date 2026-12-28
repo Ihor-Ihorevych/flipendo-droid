@@ -41,7 +41,7 @@ final class Hp3Setup {
 
     /**
      * The localization extension HP3 reads for a launcher language code (Tr.CODES): the menus, save tips and subtitles of
-     * Russian (rsl), Ukrainian, Belarusian, Georgian, Latvian, German, Spanish and both Portuguese (ptb, ptp) are ours,
+     * Russian (rsl), Ukrainian, Belarusian, Georgian, Latvian, German, French, Spanish and both Portuguese (ptb, ptp) are ours,
      * English is the .int files; null for a code without texts (nothing to choose, the game's ini stands).
      */
     static String gameLanguage(String uiCode) {
@@ -53,6 +53,7 @@ final class Hp3Setup {
             case "lv": return "lav";
             case "sl": return "slv";
             case "de": return "ger";
+            case "fr": return "fre";
             case "es": return "est";
             case "ru": return "rsl"; // our own Russian (never the edition's own "rus")
             case "pt-BR": return "ptb";
