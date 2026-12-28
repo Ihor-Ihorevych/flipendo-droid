@@ -98,7 +98,8 @@ The first-time help is in the game: Settings, then **? How to play**.
 | **Move** | a floating stick: touch the left half of the screen and drag. Or four arrow buttons (Settings), and you can slide your finger between them |
 | **Look around** | drag on the right half of the screen |
 | **Wand** | the big wand button (hold to aim, release to cast) |
-| **Jump** | the jump button. In an HP2 duel it also switches the spell |
+| **Jump** | the jump button. In a duel (HP2, HP3) it also switches the spell |
+| **Duel (HP3)** | the stick steps left and right, hold the wand button to charge and let go to cast, the character-switch button (top right) raises the shield |
 | **Menus, shops** | tap what you want, your finger is the mouse |
 | **Top right** | settings, save anywhere, menu (Esc) |
 | **Cutscenes** | the controls hide; tap SKIP (top right) to skip (on a gamepad hold Y) |
@@ -108,7 +109,7 @@ You can move and resize the buttons: Settings, **Control layout**.
 
 ### Gamepad (Xbox layout)
 
-Just connect it (Bluetooth or USB). While you play with it, the on-screen buttons hide; touch the screen to get them back.
+Just connect it (Bluetooth or USB). While you play with it, everything on the screen hides, the buttons in the top right corner included; touch the screen to get it back.
 
 | Button | In the game | In menus | In a spell lesson |
 |---|---|---|---|
@@ -172,6 +173,18 @@ and things the game spawns (jelly beans) do not always follow Harry to the next 
 them) and music. Rough spots: there is no video, some menus lack widgets, and a few creatures and puzzles still need
 polishing. While you steer a rabbit or a dragon, an exit button ends it (the game's Enter key). It runs at 60 fps or more on a POCO F6. Report what you find.
 
+**New in 1.0.1 (Harry Potter 3)**
+
+- **A duelling club in the castle grounds.** A rival waits by the wall of the courtyard (the Grounds hub): walk up and tap
+  **TALK**. It is the wizard duel of Harry Potter 2, with HP3's spells: Rictusempra hurts, Glacius freezes, Depulso is the
+  shield that sends a spell back. Five rivals on a ladder, from Neville to the champion, each first win pays jelly beans,
+  cauldron cakes and pumpkin pasties, and your rank is kept with your saves. Or take on **two or three at once** for beans.
+- Characters stand on the floor (their shoes were in it).
+- Fades to black are black (they went through green).
+- Arriving in the grounds for the first time, Neville runs ahead as he should and Harry is walked in.
+- The main menu has no Quidditch button any more (it is still in the game's own menus).
+- With a gamepad the whole touch overlay hides, the buttons in the top right corner too.
+
 Not yet: the controls page of the game's own Options shows empty rows (the keys can't be changed on a phone anyway).
 
 **Harry Potter 2 (PlayStation 2)**: new, so expect rough spots. It ran at its full speed, 50 fps, in our test on a POCO X6 Pro;
@@ -209,10 +222,16 @@ the APK as `libhp3app.so`; without it the APK has no HP3 and the launcher hides 
 
 ```sh
 git clone --recursive https://github.com/Ihor-Ihorevych/flipendo-droid
+git clone https://github.com/Ihor-Ihorevych/r3paro hp3-engine   # Harry Potter 3's engine, next to it
+rustup target add aarch64-linux-android
 cd flipendo-droid
 android/build-apk.sh                # android/dist/flipendo-droid.apk
 adb install -r android/dist/flipendo-droid.apk   # or: android/build-apk.sh --install
 ```
+
+The version is the one line in `android/VERSION`. A release is a pushed tag `android-v<version>`: GitHub Actions then builds
+the APK from both repositories (R3paro's default branch) and publishes it, and the app offers it as an update
+(**Updates** on the start screen). `adb install -r` over an installed copy keeps the saves and the game folders.
 
 How the port works, what it changes and every build option: [docs/android.md](docs/android.md); the options are also
 listed at the top of `android/build-apk.sh`.

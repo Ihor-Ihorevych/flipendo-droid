@@ -935,8 +935,16 @@ public class FlipendoActivity extends SDLActivity {
             super.onDetachedFromWindow();
         }
 
+        /** While a gamepad is in use nothing of the touch controls is drawn, the toolbar in the top right corner included: the pad has
+         *  its own buttons for all of it (B opens the menu), and a touch anywhere brings the controls back. Settings and the layout
+         *  editor keep theirs. */
+        boolean padHides() {
+            return padActive && !layoutEdit && !settingsOpen;
+        }
+
         /** Gameplay buttons are hidden while a menu is open; MENU stays as the way back. */
         boolean visible(Btn b) {
+            if (padHides()) return false;
             if (b == exit) return creatureShown && !menuShown && !cutsceneShown && !layoutEdit && !settingsOpen;
             if (b == talk) return captainShown && !creatureShown && !menuShown && !cutsceneShown && !layoutEdit && !settingsOpen;
             // Carpe is Ron's spell: the button is there only while the player is Ron (the layout editor shows it always, to place it)
@@ -3551,47 +3559,49 @@ public class FlipendoActivity extends SDLActivity {
                 c.drawRect(0, 0, getWidth(), getHeight(), fill);
             }
 
-            // top right: the toolbar, 30% visible (gear | save or skip | menu)
-            int layer = c.saveLayerAlpha(toolbar.left - 4f, toolbar.top - 4f, toolbar.right + 4f, toolbar.bottom + 4f, 77);
-            float tr = toolbar.height() / 2f;
-            fill.setColor(DISC);
-            c.drawRoundRect(toolbar, tr, tr, fill);
-            line.setColor(DISC_RIM);
-            line.setStrokeWidth(3f);
-            c.drawRoundRect(toolbar, tr, tr, line);
-            line.setColor(0x33FFFFFF);
-            line.setStrokeWidth(2f);
-            float sepTop = toolbar.top + 0.25f * toolbar.height(), sepBottom = toolbar.bottom - 0.25f * toolbar.height();
-            float sep1 = (gear.cx + save.cx) / 2f, sep2 = (save.cx + menu.cx) / 2f;
-            c.drawLine(sep1, sepTop, sep1, sepBottom, line);
-            c.drawLine(sep2, sepTop, sep2, sepBottom, line);
-            for (Btn b : new Btn[] { gear, save, skip, menu }) {
-                if (!visible(b)) continue;
-                if (b.down) {
-                    fill.setColor(0xE6E8C15A);
-                    c.drawCircle(b.cx, b.cy, 0.9f * b.r, fill);
+            // top right: the toolbar, 30% visible (gear | save or skip | menu); not while a gamepad is in use
+            int layer = padHides() ? -1 : c.saveLayerAlpha(toolbar.left - 4f, toolbar.top - 4f, toolbar.right + 4f, toolbar.bottom + 4f, 77);
+            if (layer >= 0) {
+                float tr = toolbar.height() / 2f;
+                fill.setColor(DISC);
+                c.drawRoundRect(toolbar, tr, tr, fill);
+                line.setColor(DISC_RIM);
+                line.setStrokeWidth(3f);
+                c.drawRoundRect(toolbar, tr, tr, line);
+                line.setColor(0x33FFFFFF);
+                line.setStrokeWidth(2f);
+                float sepTop = toolbar.top + 0.25f * toolbar.height(), sepBottom = toolbar.bottom - 0.25f * toolbar.height();
+                float sep1 = (gear.cx + save.cx) / 2f, sep2 = (save.cx + menu.cx) / 2f;
+                c.drawLine(sep1, sepTop, sep1, sepBottom, line);
+                c.drawLine(sep2, sepTop, sep2, sepBottom, line);
+                for (Btn b : new Btn[] { gear, save, skip, menu }) {
+                    if (!visible(b)) continue;
+                    if (b.down) {
+                        fill.setColor(0xE6E8C15A);
+                        c.drawCircle(b.cx, b.cy, 0.9f * b.r, fill);
+                    }
+                    if (b == gear) {
+                        drawGear(c, b.cx, b.cy, b.r, b.down ? DARK : 0xFFFFFFFF);
+                    } else if (b == skip) {
+                        drawSkipIcon(c, b.cx, b.cy, b.r, b.down ? DARK : GOLD);
+                    } else if (b == save && isHp3Game()) {
+                        // HP3's character switch: two arrows chasing each other.
+                        float size = text.getTextSize();
+                        text.setTextSize(size * 1.6f);
+                        text.setColor(b.down ? DARK : 0xFFFFFFFF);
+                        c.drawText("⇄", b.cx, b.cy + text.getTextSize() * 0.35f, text);
+                        text.setTextSize(size);
+                        text.setColor(0xCCFFFFFF);
+                    } else if (b.icon != null) {
+                        drawIcon(c, b, b.cx, b.cy, b.r * 0.8f);
+                    } else {
+                        text.setColor(b.down ? DARK : 0xFFFFFFFF);
+                        c.drawText(b.label, b.cx, b.cy + text.getTextSize() * 0.35f, text);
+                        text.setColor(0xCCFFFFFF);
+                    }
                 }
-                if (b == gear) {
-                    drawGear(c, b.cx, b.cy, b.r, b.down ? DARK : 0xFFFFFFFF);
-                } else if (b == skip) {
-                    drawSkipIcon(c, b.cx, b.cy, b.r, b.down ? DARK : GOLD);
-                } else if (b == save && isHp3Game()) {
-                    // HP3's character switch: two arrows chasing each other.
-                    float size = text.getTextSize();
-                    text.setTextSize(size * 1.6f);
-                    text.setColor(b.down ? DARK : 0xFFFFFFFF);
-                    c.drawText("⇄", b.cx, b.cy + text.getTextSize() * 0.35f, text);
-                    text.setTextSize(size);
-                    text.setColor(0xCCFFFFFF);
-                } else if (b.icon != null) {
-                    drawIcon(c, b, b.cx, b.cy, b.r * 0.8f);
-                } else {
-                    text.setColor(b.down ? DARK : 0xFFFFFFFF);
-                    c.drawText(b.label, b.cx, b.cy + text.getTextSize() * 0.35f, text);
-                    text.setColor(0xCCFFFFFF);
-                }
+                c.restoreToCount(layer);
             }
-            c.restoreToCount(layer);
             drawFps(c);
 
             // bottom left: the arrows on one round pad
