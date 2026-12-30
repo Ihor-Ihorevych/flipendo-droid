@@ -517,6 +517,9 @@ public class FlipendoActivity extends SDLActivity {
     static native boolean nativeCreatureActive();
     /** True while the player rides Buckbeak and wants a left-handed flight (HP3_LEFTY_FLIGHT=1 in the game folder's env.flag): the stick and look halves swap. Rust HP3 engine only. */
     static native boolean nativeLeftyFlightActive();
+    /** Where the movement stick stands: x to the right and y upwards, each -1..1, and whether a finger is on it. In flight (the broom,
+     *  the dragon, Buckbeak) it steers; on foot nothing reads it. Rust HP3 engine only. */
+    static native void nativeSetBroomStick(float x, float y, boolean down);
 
     /** A debug command for the game thread (HP2: "level <map>", "state GSTATE020", "spells"); implemented in android_main.cpp. */
     static native void nativeDebugCommand(String command);
@@ -2823,19 +2826,31 @@ public class FlipendoActivity extends SDLActivity {
             setDir(1, dy > dead);
             setDir(2, dx < -dead);
             setDir(3, dx > dead);
+            float reach = 0.12f * Math.min(getWidth(), getHeight()); // the ring drawn around it
+            reportStick(Math.max(-1f, Math.min(1f, dx / reach)), Math.max(-1f, Math.min(1f, -dy / reach)), true);
+        }
+
+        /** HP3 steers its broom and the creatures the player flies by how far the stick is pushed. */
+        void reportStick(float x, float y, boolean down) {
+            if (!isHp3Game()) return;
+            try {
+                nativeSetBroomStick(x, y, down);
+            } catch (UnsatisfiedLinkError ignored) {
+            }
         }
 
         void releaseStick() {
             stickPointer = -1;
+            reportStick(0f, 0f, false);
             for (int i = 0; i < 4; i++) setDir(i, false);
         }
 
         /** A finger lifting after a short press without moving, while another finger of the same kind is still down in the same
          *  way: a two-finger tap. It drinks the Wiggenweld potion (HP2 binds it to Q; the game ignores it at full health). */
-        boolean twoFingerTap(MotionEvent e, int idx, float[] s, float slop) {
+        void twoFingerTap(MotionEvent e, int idx, float[] s, float slop) {
             long now = e.getEventTime();
             Long d = downAt.get(e.getPointerId(idx));
-            if (d == null || now - d > 400 || Math.hypot(e.getX(idx) - s[0], e.getY(idx) - s[1]) > slop) return false;
+            if (d == null || now - d > 400 || Math.hypot(e.getX(idx) - s[0], e.getY(idx) - s[1]) > slop) return;
             for (int i = 0; i < e.getPointerCount(); i++) {
                 if (i == idx) continue;
                 int pid = e.getPointerId(i);
@@ -2846,26 +2861,13 @@ public class FlipendoActivity extends SDLActivity {
                 if (now - d2 > 600 || Math.hypot(e.getX(i) - s2[0], e.getY(i) - s2[1]) > slop) continue;
                 twoTapDone.add(pid);
                 drinkPotion();
-                return true;
+                return;
             }
-            return false;
         }
 
         void drinkPotion() {
             key(KeyEvent.KEYCODE_Q, true);
             postDelayed(new Runnable() { public void run() { key(KeyEvent.KEYCODE_Q, false); } }, 90);
-        }
-
-        void click(final float sx, final float sy) {
-            // The menu reads the cursor position once per frame: move first, then press and release on later frames.
-            final float x = sx * surfaceScale, y = sy * surfaceScale;
-            SDLActivity.onNativeMouse(0, MotionEvent.ACTION_MOVE, x, y, false);
-            postDelayed(new Runnable() { public void run() {
-                SDLActivity.onNativeMouse(MotionEvent.BUTTON_PRIMARY, MotionEvent.ACTION_DOWN, x, y, false);
-            } }, 80);
-            postDelayed(new Runnable() { public void run() {
-                SDLActivity.onNativeMouse(0, MotionEvent.ACTION_UP, x, y, false);
-            } }, 200);
         }
 
         @Override
@@ -3063,10 +3065,9 @@ public class FlipendoActivity extends SDLActivity {
                     float[] s = start.remove(id);
                     last.remove(id);
                     boolean cancelled = action == MotionEvent.ACTION_CANCEL;
-                    boolean twoTap = false; // a two-finger tap (HP2: drink the Wiggenweld potion): neither finger clicks
+                    // A tap on the game itself casts nothing (only the wand button does); in HP2 one with two fingers drinks the potion.
                     if ((role == Role.STICK || role == Role.LOOK) && s != null && !cancelled) {
-                        if (twoTapDone.remove(id)) twoTap = true;
-                        else if (isHp2Game() && twoFingerTap(e, idx, s, slop)) twoTap = true;
+                        if (!twoTapDone.remove(id) && isHp2Game()) twoFingerTap(e, idx, s, slop);
                     }
                     downAt.remove(id);
                     if (role == Role.PANEL) {
@@ -3106,10 +3107,6 @@ public class FlipendoActivity extends SDLActivity {
                         }
                     } else if (role == Role.STICK) {
                         if (stickPointer == id) releaseStick();
-                        else if (s != null && !cancelled && !twoTap) click(s[0], s[1]);
-                    } else if (role == Role.LOOK && s != null && !cancelled && !twoTap) {
-                        float moved = (float) Math.hypot(e.getX(idx) - s[0], e.getY(idx) - s[1]);
-                        if (moved <= slop) click(s[0], s[1]);
                     }
                     break;
                 }

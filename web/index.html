@@ -1003,7 +1003,7 @@ function wantedSize() {
 
 // ===================== touch controls =====================
 // The Android app's overlay, ported (android/java/.../FlipendoActivity.java, class Overlay; the spec is docs/web.md "Touch controls"): the same buttons in the same
-// places, a floating digital stick, a look drag, the wand stick on CAST, a tap on the game for a quick cast, finger drawing in HP1's spell lessons. What the Android
+// places, a floating stick, a look drag, the wand stick on CAST, finger drawing in HP1's spell lessons. What the Android
 // overlay learns from JNI getters (a cutscene, a menu, a creature, the broom ...) the engines export as flipendo_state() (web/touch_state.cpp, apps/hp3-web).
 const touch = (function () {
   const root = $('touch'), zone = $('touchZone'), stick = $('stick'), knob = $('knob'), canvas = $('canvas'), probe = $('insetProbe');
@@ -1043,9 +1043,9 @@ const touch = (function () {
     canvas.dispatchEvent(new MouseEvent(down ? 'mousedown' : 'mouseup', { button, buttons: down ? (button === 2 ? 2 : 1) : 0, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true, cancelable: true }));
   }
   // the stick: HP2 takes W A S D; HP1 binds only the arrow keys (DefUser.ini: Up/Down walk, Left/Right strafe through its movement mod; W A S D are empty, so W did
-  // nothing there); HP3 W A S D on foot and the arrow keys while it flies (Buckbeak, the chicken)
+  // nothing there); HP3 W A S D on foot and the arrow keys while it flies (Buckbeak, the dragon, the chicken, the broom)
   const DIRS = ['up', 'down', 'left', 'right'];
-  const dirKey = (d) => (game() === 'hp1' || (game() === 'hp3' && s.flying) ? { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' } : { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD' })[d];
+  const dirKey = (d) => (game() === 'hp1' || (game() === 'hp3' && (s.flying || s.broom)) ? { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' } : { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD' })[d];
   const ALLDIR = ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
   const want = { stick: { up: false, down: false, left: false, right: false }, pad: { up: false, down: false, left: false, right: false } };
   function applyDirs() {
@@ -1055,7 +1055,7 @@ const touch = (function () {
   function releaseAll() {
     for (const h of [...held]) { if (h.startsWith('mouse')) mouse(Number(h.slice(5)), false); else key(h, false); }
     for (const d of DIRS) want.stick[d] = want.pad[d] = false;
-    fingers.clear(); stickId = -1; lessonId = -1; castId = -1; clearInterval(aimTimer); jumpLatched = false;
+    fingers.clear(); stickId = -1; reportStick(0, 0, false); lessonId = -1; castId = -1; clearInterval(aimTimer); jumpLatched = false;
     if (menuFinger) { clearTimeout(menuFinger.timer); if (menuFinger.pressed) mouseAt('mouseup', menuFinger.x, menuFinger.y, 0); menuFinger = null; }
     stick.classList.remove('on'); knob.style.transform = '';
     document.querySelectorAll('#touch .btn.down').forEach((b) => b.classList.remove('down'));
@@ -1148,10 +1148,11 @@ const touch = (function () {
     b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
   }
 
-  // ---- the game view: a floating stick on the left half, the look drag on the right, a tap is a quick cast, a finger draws in a lesson
+  // ---- the game view: a floating stick on the left half, the look drag on the right, a finger draws in a lesson; a tap casts nothing (only CAST does)
   const fingers = new Map(); let stickId = -1, lessonId = -1;
   const SLOP = () => 0.03 * u(), DEAD = () => 0.04 * u();
-  function quickClick() { setTimeout(() => mouse(0, true), 80); setTimeout(() => mouse(0, false), 200); }
+  // HP3 steers its broom and the creatures the player flies by how far the stick is pushed (Android: Overlay.reportStick); x right, y up, -1..1
+  function reportStick(sx, sy, down) { if (game() !== 'hp3') return; const r = 0.12 * u(), c = (v) => Math.max(-1, Math.min(1, v / r)); call('flipendo_set_stick', c(sx), c(-sy), down ? 1 : 0); }
   const view = (e) => { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
   let menuFinger = null; // { id, x, y, t0, pressed, timer }
   function menuDown(e) {
@@ -1192,7 +1193,7 @@ const touch = (function () {
       if (stickId !== e.pointerId) return;
       const sx = f.x - f.x0, sy = f.y - f.y0, d = DEAD();
       knob.style.transform = 'translate(' + sx + 'px,' + sy + 'px)';
-      want.stick.up = sy < -d; want.stick.down = sy > d; want.stick.left = sx < -d; want.stick.right = sx > d; applyDirs();
+      want.stick.up = sy < -d; want.stick.down = sy > d; want.stick.left = sx < -d; want.stick.right = sx > d; applyDirs(); reportStick(sx, sy, true);
     } else {
       const k = 1.5 * (settings.camSens || 1) * (window.devicePixelRatio || 1); // Android: physical pixels * 1.5 * the camera sensitivity
       f.rx = (f.rx || 0) + dx * k; f.ry = (f.ry || 0) + dy * k;
@@ -1204,13 +1205,11 @@ const touch = (function () {
     const f = fingers.get(e.pointerId); if (!f) return;
     fingers.delete(e.pointerId);
     if (f.role === 'draw') { const [vx, vy] = view(e); call('flipendo_set_touch', vx, vy, 0); mouse(0, false); lessonId = -1; return; }
-    if (f.role === 'stick' && stickId === e.pointerId) { stickId = -1; for (const d of DIRS) want.stick[d] = false; applyDirs(); stick.classList.remove('on'); knob.style.transform = ''; }
+    if (f.role === 'stick' && stickId === e.pointerId) { stickId = -1; for (const d of DIRS) want.stick[d] = false; applyDirs(); reportStick(0, 0, false); stick.classList.remove('on'); knob.style.transform = ''; }
     if (e.type === 'pointercancel' || f.moved) return;
     if (f.multi) { // HP2: a tap with two fingers drinks the potion (Q)
       if (game() === 'hp2' && performance.now() - f.t0 < 350) { key('KeyQ', true); setTimeout(() => key('KeyQ', false), 90); }
-      return;
     }
-    quickClick(); // a tap on the game: a quick cast
   };
   zone.addEventListener('pointerup', end); zone.addEventListener('pointercancel', end);
   zone.addEventListener('contextmenu', (e) => e.preventDefault());

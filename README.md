@@ -97,6 +97,7 @@ The first-time help is in the game: Settings, then **? How to play**.
 |---|---|
 | **Move** | a floating stick: touch the left half of the screen and drag. Or four arrow buttons (Settings), and you can slide your finger between them |
 | **Look around** | drag on the right half of the screen |
+| **Flying (HP3)** | the broom, the dragon and Buckbeak steer from both halves: the stick on the left, a drag on the right |
 | **Wand** | the big wand button (hold to aim, release to cast) |
 | **Jump** | the jump button. In a duel (HP2, HP3) it also switches the spell |
 | **Duel (HP3)** | the stick steps left and right, hold the wand button to charge and let go to cast, the character-switch button (top right) raises the shield |

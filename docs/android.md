@@ -437,6 +437,12 @@ When the player is a `BroomHarry` (the Remembrall chase, the flying lesson, Quid
 - **JUMP toggles the boost** (`RightMouse=jump | Button bBroomBoost`): one tap keeps it on, so the right thumb is free to steer.
 The toggle ends when the flight does.
 
+**Flying in HP3** (the Quidditch broom, the dragon, Buckbeak): both halves of the screen steer. The right half is the look drag. The
+left half's stick is reported with how far it is pushed (`nativeSetBroomStick`): it steers the broom both ways, and turns a creature
+(up and down stay its speed, the game's own arrow keys). The arrow buttons do the same at full tilt.
+
+A tap on the game itself never casts, in any game: only the wand button is the left mouse button.
+
 ## Vulkan surface after the background
 
 When the Android surface is destroyed (the app goes to the background), SDL keeps a stale native window pointer in the

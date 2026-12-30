@@ -34,9 +34,9 @@ Prisoner of Azkaban; the page takes the light of the selected one), and Play, Ch
     HP2 flipped, off the broom CAST holds the button, on it nothing), JUMP (right mouse, held; on a broom a toggle; HP3 creature: also Enter), MENU (Esc), ⚙ (this page's
     Options), SAVE (HP1/HP2: the game's save call, `flipendo_request_save`; HP3: C, the character switch), SKIP (**Space in HP1/HP2, Enter in HP3**: only in a
     cutscene, in SAVE's place), EXIT (Enter, HP3 while steering a creature), TALK (E, HP3 next to the Quidditch captain), CARPE (HP3 while Ron: `cheat spellswitch`).
-  - Movement: a floating stick on the left half, digital 8-way (dead zone 0.04u, starts after 0.03u of travel), W A S D (HP3: the arrow keys while it flies); or arrow
-    buttons (Options > Touch movement). Look: a drag on the right half, 1.5 x camera sensitivity per physical pixel. A tap on the game is a quick cast (80 ms later, held
-    120 ms); in HP2 a two-finger tap drinks the potion (Q). In HP1's spell lessons a finger draws the symbol (`flipendo_set_touch`: the engine puts the wand under it; bigger
+  - Movement: a floating stick on the left half, digital 8-way (dead zone 0.04u, starts after 0.03u of travel), W A S D (HP3: the arrow keys while it flies, and how far it is pushed, `flipendo_set_stick`); or arrow
+    buttons (Options > Touch movement). Look: a drag on the right half, 1.5 x camera sensitivity per physical pixel. A tap on the game casts
+    nothing (only CAST does); in HP2 a two-finger tap drinks the potion (Q). In HP1's spell lessons a finger draws the symbol (`flipendo_set_touch`: the engine puts the wand under it; bigger
     template and gentle scoring while touch is on, `flipendo_set_touch_play`).
   - What the engines tell the page (Android: JNI getters): `flipendo_state()` polled every 150 ms: C++ (`web/touch_state.cpp`, set by `HP1::TickLessonTouch`, `HP2::TickTouch`)
     bits cutscene, lesson drawing, broom, vendor offer; Rust (`hp3app::web_state`) bits menu, cutscene, creature, flying, Buckbeak, broom (a Quidditch match), captain near,
@@ -49,7 +49,7 @@ Prisoner of Azkaban; the page takes the light of the selected one), and Play, Ch
     the engine then multiplies by the same scale: on a screen with pixel density 2 or 3 every click landed at 1/density of its place (web/engine-web.patch).
   - Options (Options panel): touch movement (stick / arrows), camera and wand sensitivity, invert the wand stick, no cutscene skip button.
   - Not ported: the layout editor (moving and scaling the groups), the on-overlay settings card, the gamepad, holding MENU for logs.
-  - Tested with Chrome's touch emulation (HP2 and HP3: Skip, stick, Cast, Jump, tap-to-cast, look) and Firefox 161 with touch input (Skip, Jump, look); not on a real phone
+  - Tested with Chrome's touch emulation (HP2 and HP3: Skip, stick, Cast, Jump, look) and Firefox 161 with touch input (Skip, Jump, look); not on a real phone
     and not the HP1 lessons, broom or vendor offers.
 - **Hosting:** `web/package.sh` assembles a static site (`dist-web/`: the page, `flipendo.js`/`.wasm`, resources, one font; no game data). The build
   has no threads and needs no special response headers, so any static host works. `.github/workflows/web.yml` builds it and publishes it to GitHub
