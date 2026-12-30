@@ -36,6 +36,7 @@ namespace HP1::Mods
 			{ "splash-skip", true, "HP1, HP2", "--skip-splash", nullptr, "no logo screens at start" },
 			{ "intro-skip", false, "HP1", "--skip-intro", nullptr, "New Game goes straight to Lev_Tut1" },
 			{ "loading-screen-hold", true, "HP1", nullptr, nullptr, "the loading screen stays up at least 3.5 s" },
+			{ "seamless-travel", true, "HP2", nullptr, nullptr, "maps load ahead, hub maps follow each other without a fade" },
 		};
 		return mods;
 	}
@@ -204,7 +205,9 @@ namespace HP1
 		if (engine->LaunchInfo.IsHarryPotter2())
 		{
 			HP2::TickFireCrabFix(); // a fix the game needs, not a mod: also with --vanilla
+			KW::WrapMoverSearch();
 			// The other mods read HP1's script classes
+			Mods::TickSeamlessTravel(realElapsed);
 			Mods::TickFrameLimit();
 			return;
 		}

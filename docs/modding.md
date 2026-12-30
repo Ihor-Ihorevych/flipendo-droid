@@ -28,14 +28,15 @@ default. So `--vanilla --mod=improved-movement` is the original game with only t
 | `FreeCamera.cpp` | `free-cam` | HP1 | off | independent smoothed mouse orbit, after AdamJD’s camera mod; keeps the original close distance and pulls in at obstacles. With `improved-movement`, movement is relative to the camera and Harry turns towards movement; without it, the original keyboard turning and movement remain. Aiming faces the camera. Uses configured keys and never enables another mod implicitly. |
 | `ImprovedMovement.cpp` | `improved-movement` | HP1 | on (also off with `--classic-movement`) | HP2's controls, after AdamJD's Mouse Fix and Strafing mod: Left / Right strafe (the mouse turns, in the air too), Harry keeps moving while a spell is held (the mouse aims it up and down; he can jump with it or start one in the air, but doesn't climb until it is cast), the mouse looks up and down while Harry moves, not only standing still, a ledge caught mid-jump is climbed at once, and AdamJD's smaller tweaks: half the sideways air control, slower blends, the idle while sliding with no input, spells hitting a pawn within 128 at once ([controls.md](re/hp1/controls.md)) |
 | `LoadingScreenHold.cpp` | `loading-screen-hold` | HP1 | on | keeps the loading screen (the level's title and objective on the parchment) up for at least 3.5 s, load time included; on today's machines it otherwise flashes by |
+| `SeamlessTravel.cpp` | `seamless-travel` | HP2 | on (loading ahead: not in the browser build) | the map behind the nearest exit (within 2500 units, hubs, challenges and adventures) loads while Harry walks up to it; between two hub maps the last frame stays up until the new map's first lit one, without the fades and the title card. Challenges and adventures keep their card, a scene that opens a level in black keeps its black |
 | `LaunchSkips.cpp` | `splash-skip`, `intro-skip` | HP1, HP2 | splash skip on (`--skip-splash` turns it on with `--vanilla` too); intro skip off (`--skip-intro`, HP1) | skip the logo/title splash screens (HP2: the EA and WB splashes before its front end); skip the New Game storybook |
 
 ## Writing a mod
 
 A mod is a C++ file in `src/hp1/mods/`. The build picks up new files automatically (`src/hp1/hp1.cmake` globs `src/hp1/`). Mods are HP1's: they
 read HP1's script classes (`HPBase`, `HPMenu`). The exceptions read no scripts and run for HP2 too: `TextureOverrides.cpp`,
-`FastForward.cpp` (`ModsTimeScale`), `FrameLimit.cpp` (the only mod `TickMods` runs for HP2) and the splash skip
-(`HP1::ModsSkipSplash`, asked by HP2's front end); their hooks are gated `IsKnowWonder()`.
+`FastForward.cpp` (`ModsTimeScale`), `FrameLimit.cpp` and the splash skip (`HP1::ModsSkipSplash`, asked by HP2's front
+end); their hooks are gated `IsKnowWonder()`. `SeamlessTravel.cpp` is HP2's only: it reads `hgame.TriggerChangeLevel`.
 Fixes for the original's bugs are not mods: they are part of the game and run with `--vanilla` too (the map path fixes
 `src/hp1/HP1PathFixes.cpp`, the fire crab fix `src/hp2/HP2FireCrab.cpp`, lists: [HP1](re/hp1/original_bugs.md),
 [HP2](re/hp2/original_bugs.md)). A mod is something the original doesn't have.
@@ -51,6 +52,9 @@ Mods hook in through these calls (`src/hp1/mods/HP1Mods.cpp`):
 | `HP1::ModsMuteCutsceneSpeech` | before HP1 audio playback | suppressing speech slots during a skip |
 | `HP1::PostRenderMods` | after the HUD and menus are drawn | drawing on top of everything |
 | `HP1::ModsTimeScale` | every frame, when the frame's game time is worked out | running the game faster or slower (multiplies the frame time; leaves `LevelInfo.TimeDilation`, which save games store, alone) |
+| `HP1::ModsHoldLastFrame` | `KW::LoadMapFadeOut`, at the start of a level change | keeping the last frame up instead of the fade and the title card |
+| `HP1::ModsMapLoaded` | HP2, once the new level's player is in (`KW::MapLoaded`) | changing how the player arrives |
+| `HP1::ModsSkipFrame` | HP2, before each frame is drawn | not drawing it |
 | `HP1::ModsSkipSplash` | by HP2's front end, before Game.exe's EA and WB splashes | skipping them |
 | `HP1::LoadTextureOverride` | when the render device uploads a texture (Vulkan) | replacing a texture's image (the only mod hook below the scene code) |
 

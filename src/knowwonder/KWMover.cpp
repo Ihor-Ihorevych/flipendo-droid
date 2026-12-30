@@ -6,6 +6,7 @@
 #include "Packages/Core/UClass.h"
 #include "Packages/Core/Properties/UProperty.h"
 #include "Packages/Engine/Actors/Brush/UMover.h"
+#include "Packages/Engine/Actors/Triggers/UTrigger.h"
 #include "Packages/Engine/Actors/Info/UZoneInfo.h"
 #include "Packages/Engine/Resources/Level/ULevel.h"
 #include "Packages/Engine/Resources/Level/UModel.h"
@@ -23,6 +24,59 @@
 
 namespace KW
 {
+	// Mover.FindTriggerActor, line by line. ForEach AllActors(class'Actor') in script took about 0.6 ms per mover.
+	static void NFindTriggerActor(UObject* self, ExpressionValue*)
+	{
+		static const NameString Trigger("Trigger"), Mover("Mover"), Counter("Counter"), Pawn("Pawn");
+		constexpr uint8_t BT_PlayerBump = 0, TT_PlayerProximity = 0;
+		UMover* mover = UObject::Cast<UMover>(self);
+		mover->TriggerActor() = nullptr;
+		mover->TriggerActor2() = nullptr;
+		const NameString tag = mover->Tag();
+		for (UActor* a : engine->Level->Actors)
+		{
+			if (!a || a->Event() != tag || !(a->IsA(Trigger) || a->IsA(Mover)))
+				continue;
+			if (a->IsA(Counter) || a->IsA(Pawn))
+			{
+				mover->bPlayerOnly() = true;
+				return;
+			}
+			if (!mover->TriggerActor())
+				mover->TriggerActor() = a;
+			else if (!mover->TriggerActor2())
+				mover->TriggerActor2() = a;
+		}
+
+		if (!mover->TriggerActor())
+		{
+			mover->bPlayerOnly() = mover->BumpType() == BT_PlayerBump;
+			return;
+		}
+		auto byPlayer = [](UActor* a) // the script tests the first actor's TriggerType both times
+		{
+			UTrigger* trigger = UObject::TryCast<UTrigger>(a);
+			return trigger && trigger->TriggerType() == TT_PlayerProximity;
+		};
+		bool playerOnly = byPlayer(mover->TriggerActor());
+		if (playerOnly && mover->TriggerActor2())
+		{
+			playerOnly = mover->TriggerActor2()->IsA(Trigger) && byPlayer(mover->TriggerActor());
+			if (!playerOnly)
+				std::swap(mover->TriggerActor(), mover->TriggerActor2());
+		}
+		mover->bPlayerOnly() = playerOnly;
+	}
+
+	void WrapMoverSearch()
+	{
+		static UClass* wrapped = nullptr;
+		if (wrapped)
+			return;
+		wrapped = engine->packages->FindClass("Engine.Mover");
+		WrapScriptFunction(wrapped, nullptr, "FindTriggerActor", &NFindTriggerActor);
+	}
+
 	struct MoverProps
 	{
 		PropertyDataOffset PhysAlpha, PhysRate;

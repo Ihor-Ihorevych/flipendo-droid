@@ -1,6 +1,7 @@
 #include "Precomp.h"
 #include "KW.h"
 #include "KWGame.h"
+#include "HP1.h"
 #include "Packages/Engine/Actors/Pawn/UPlayerPawn.h"
 #include "Packages/Engine/Actors/Info/ULevelInfo.h"
 #include "Packages/Engine/UViewport.h"
@@ -110,7 +111,7 @@ namespace KW
 	// IDA Engine.dll: ?LoadMap@UGameEngine@@UAEPAVULevel@@ABVFURL@@PAVUPendingLevel@@PBV?$TMap@VFString@@V1@@@AAVFString@@@Z [HP1 0x1039C3D0] (the block before the package checks)
 	static bool LoadingFromLevel = false;
 
-	void LoadMapFadeOut()
+	void LoadMapFadeOut(const std::string& map)
 	{
 		LoadingFromLevel = engine->Level && engine->LevelInfo && engine->viewport;
 		if (!LoadingFromLevel)
@@ -122,6 +123,11 @@ namespace KW
 		engine->LevelInfo->LevelAction() = 0; // LEVACT_None
 		if (!player)
 			return;
+		if (!map.empty() && HP1::ModsHoldLastFrame(map))
+		{
+			LoadingFromLevel = false; // no title card
+			return;
+		}
 
 		float* fog = &player->FlashFog().x; // FPlane: X, Y, Z, W
 		UConsole* console = engine->console;

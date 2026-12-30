@@ -962,6 +962,7 @@ namespace KW
 
 	void OnFrameRendered(RenderDevice* device)
 	{
+		TravelTimeFrame();
 		float frameTime = SecondsSinceFirstFrame();
 		TickDebugKeys(frameTime);
 		TickDebugMouse(frameTime);

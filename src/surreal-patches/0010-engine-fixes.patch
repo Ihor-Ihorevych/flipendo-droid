@@ -1102,10 +1102,10 @@ index 1c5144c4..9825a51a 100644
  				Exception::Throw("ObjectStream::ReadString: Invalid size in " + package->GetPackageName().ToString());
  			Array<char> s;
 diff --git a/SurrealEngine/Package/Package.cpp b/SurrealEngine/Package/Package.cpp
-index 78b0a27d..c96a6e5b 100644
+index 78b0a27..fbcb4e8 100644
 --- a/SurrealEngine/Package/Package.cpp
 +++ b/SurrealEngine/Package/Package.cpp
-@@ -5,6 +5,8 @@
+@@ -5,8 +5,11 @@
  #include "PackageStream.h"
  #include "PackageManager.h"
  #include "Utils/File.h"
@@ -1113,8 +1113,20 @@ index 78b0a27d..c96a6e5b 100644
 +#include <set>
  #include "Packages/Core/UObject.h"
  #include "Packages/Core/UClass.h"
++#include "KWMapAhead.h"
  
-@@ -180,11 +182,19 @@ UObject* Package::GetUObject(int objref)
+ Package::Package(PackageManager* packageManager, const NameString& name, const std::string& filepath) : Packages(packageManager), Name(name), FilePath(filepath)
+ {
+@@ -149,6 +152,8 @@ UObject* Package::GetUObject(int objref)
+ 
+ 		if (!ExportObjects[index])
+ 			LoadExportObject(index);
++		else if (Packages->IsHarryPotter2()) // a map being loaded ahead may have created it (src/knowwonder/KWMapAhead.cpp)
++			KW::MapAhead::Requested(Packages, ExportObjects[index]);
+ 
+ 		if (Packages->delayLoadActive == 0)
+ 			Packages->DelayLoadNow();
+@@ -180,11 +185,19 @@ UObject* Package::GetUObject(int objref)
  
  		NameString packageName = GetName(outerEntry->ObjName);
  

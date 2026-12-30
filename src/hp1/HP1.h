@@ -47,6 +47,12 @@ namespace HP1
 	std::string ModsList();
 	// RenderSubsystem::PostRender, after the HUD and the console/menus.
 	void PostRenderMods(UCanvas* canvas);
+	// Seamless travel (HP2, src/hp1/mods/SeamlessTravel.cpp). KW::LoadMapFadeOut: true when the last frame stays up instead of
+	// the fade and the title card. KW::MapLoaded: the new level is ready.
+	bool ModsHoldLastFrame(const std::string& map);
+	void ModsMapLoaded();
+	// Engine::Run, HP2: true for a frame that is not drawn (the new level's first one after such a cut)
+	bool ModsSkipFrame();
 	// Vulkan UploadManager::UploadTexture: a replacement image for the texture (Textures/<package>/<group>/<name>.dds,
 	// src/hp1/mods/TextureOverrides.cpp). False uploads the texture's own mipmaps.
 	bool LoadTextureOverride(UTexture* texture, TextureFormat& format, Array<UnrealMipmap>& mips);

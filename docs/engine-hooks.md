@@ -158,6 +158,12 @@ Paths are relative to `src/engine/SurrealEngine/` unless they start with `src/en
 | `Render/VisibleMesh.cpp` | `KW::MeshOpacity` / `ApplyOpacityFlags` / `ApplyOpacityVertices` in `DrawMesh` and `DrawLodMeshFace`: Actor.Opacity < 1 alpha blends the mesh |
 | `RenderDevice/RenderDevice.h`, `Vulkan/`, `D3D11/`, `OpenGL/` | `GouraudVertex::Alpha` (default 1), passed to the vertex colour's alpha by `DrawGouraudPolygon` (premultiplied with PF_Highlighted) |
 | `Engine.cpp` (LoadMap, LoadFromSaveFile), `Render/RenderSubsystem.h`, `RenderCanvas.cpp` | the loading screen: `KW::LoadMapFadeOut` at the start (fade to black over Console.FadeoutTime), `KW::LoadMapLevelInfo` once LevelInfo is loaded; `RenderSubsystem::DrawLevelInfo` draws Console.DrawLevelInfo on a black frame |
+| `Engine.cpp` (LoadMap, LoginPlayer) | `IsKnowWonder()`: `KW::TravelTimeStart` / `TravelTimeMark` around each part of a level change (the `Level change:` log line, `KWTravel.cpp`), `KW::MapLoaded` once the player is in |
+| `Engine.cpp` (Run) | `IsHarryPotter2()`: `HP1::ModsSkipFrame` leaves out a frame's drawing (seamless travel) |
+| `Package/PackageManager.cpp/.h` (LoadMap, `FindMap`, GetStream), `Package/Package.cpp` (GetUObject) | `IsHarryPotter2()`: `KW::MapAhead` hands over the map it prepared, reads a map being prepared from memory, and finishes a partly loaded object somebody asks for ([loading ahead](re/hp2/engine.md#loading-the-next-map-ahead)) |
+| `GC/GC.cpp/.h` | `GC::Free`: destroys the objects a test picks (a prepared map nobody entered); called by `KW::MapAhead` only |
+| `Package/PackageWriter.cpp` | a save is written in memory and then to its file in one go, instead of a few bytes at a time (any game) |
+| `Render/RenderSubsystem.cpp/.h`, `RenderCanvas.cpp` | nothing is drawn while the window has no pixels (`HasDrawArea`): minimizing ended the game with "Could not create vulkan image" (any game) |
 | `Packages/Engine/Actors/Pawn/UPawn_Tick.cpp` | `KW::PawnRotateToward` in `TickRotateTo` (100-unit yaw tolerance); `KW::PawnStartTurnTo` (HP2: Focus flattened while walking) and `KW::PawnTurnStep` when TurnTo / TurnToward start, `KW::PawnTurnStep` in their polls |
 | `GameFolder.h` | `IsKnowWonder()` is HP1 or HP2 |
 | `Render/VisibleFrame.cpp` (ProcessNodeSurface) | a one-sided BSP surface seen from behind is neither drawn nor an occluder, as in UE1 (any game; [rendering](re/engine/rendering.md#one-sided-bsp-surfaces-seen-from-behind)) |

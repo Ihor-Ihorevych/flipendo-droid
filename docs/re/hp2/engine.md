@@ -118,6 +118,27 @@ one in the story (checked 2026-10-05 over every `.unr` in HP1's `Maps`).
   0 per class: a spawned `Jellybean0` next to the map's), which made two persistent actors share a name. Spawned
   names now skip names in use (KnowWonder games).
 
+## Loading the next map ahead
+
+Written from the scripts and from timed runs (2026-12-30), not from the DLLs; the original loads a map when it is entered.
+
+- An exit is a `hgame.TriggerChangeLevel` with a `NewMapName`. One that is not in the current story state has its collision
+  switched off (`Triggers.OnResolveGameState`), so `bCollideActors` tells the exits that work now.
+- `KW::MapAhead` (`KWMapAhead.cpp`) reads the file on a thread and creates the objects on the main thread, some each frame.
+  No script runs before the switch: persistent actors, travel items and the story state are applied by LoadMap as always.
+- `GC::Collect` is not safe to run here, so visited levels stay in memory (about 2.5 MB of objects per hub visit). Only a
+  prepared map that was never entered is freed.
+- On arrival `harry` is black and fades in: `ConstantGlowFog.W` goes from -1 to 0 at `FadeRate` (1 / `FadeInTime`). A
+  cutscene with `bDelayLevelFadeIn` sets `FadeRate` to 0 and so holds the black until it ends (the Entrance Hall at
+  `GSTATE050`).
+- In the first tick the camera is still where the map or the persistent actors left it, and behind Harry from the second one
+  on. The fade hides this in the original.
+- `Mover.PostBeginPlay` calls `FindTriggerActor`, which walks all actors for every mover: 40-65 ms per hub.
+  `KW::WrapMoverSearch` does the same search in C++ (5-7 ms).
+
+On a PC a hub change went from 0.8-1.1 s to 0.15-0.21 s with the map prepared, 0.25-0.45 s without. About 50-60 ms of a return
+trip is `HP2::LoadPersistentActors`.
+
 ## Lumos surfaces
 
 HP2 marks BSP surfaces Lumos acts on with `PF_HighShadowDetail | PF_Modulated` in the surface's own PolyFlags (not the

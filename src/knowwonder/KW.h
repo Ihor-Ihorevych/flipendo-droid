@@ -57,6 +57,10 @@ namespace KW
 	// files are left alone, so saves don't depend on it (src/knowwonder/KWNatives.cpp).
 	UFunction* WrapScriptFunction(UClass* cls, const char* state, const char* function, void (*handler)(UObject* self, ExpressionValue* args));
 
+	// Mover.FindTriggerActor in C++, once Engine.Mover is loaded (src/knowwonder/KWMover.cpp): same result, but the script
+	// walks every actor of the level for every mover, a quarter of the time of a level change.
+	void WrapMoverSearch();
+
 	// PackageManager::RegisterFunctions, after upstream registered its natives.
 	void RegisterNatives();
 
@@ -138,6 +142,14 @@ namespace KW
 	// Engine::LoadMap, after the LevelInfo is found: UGameEngine::LoadMap sets an empty LevelEnterText to URL.Map
 	// ("Lev_Tut1.unr"); HPConsole.doLevelSave names the save slot (and its thumbnail) after it.
 	void LevelInfoLoaded(ULevelInfo* levelInfo, const std::string& urlMap);
+	// Engine::LoadMap / LoginPlayer and OnFrameRendered: how long each part of a level change took, one log line per change
+	// (src/knowwonder/KWTravel.cpp). A mark names the part that has just ended.
+	void TravelTimeStart(const std::string& map);
+	void TravelTimeMark(const char* name);
+	void TravelTimeLoaded();
+	// Engine::LoginPlayer, at the end: the level is loaded and its player in place
+	void MapLoaded();
+	void TravelTimeFrame();
 
 	// UActor::UpdateBspInfo: world space render box of a skeletal mesh actor (culling, BSP placement).
 	BBox GetRenderBoundingBox(UActor* actor, USkeletalMesh* mesh);
@@ -179,7 +191,8 @@ namespace KW
 	void ViewFlashParams(UPlayerPawn* player, vec3& flashScale, vec3& flashFog);
 	// Engine::LoadMap / LoadFromSaveFile: HP1's loading screen. LoadMapFadeOut at the start (fade to black over
 	// Console.FadeoutTime), LoadMapLevelInfo once the new LevelInfo is loaded (Console.DrawLevelInfo) (src/knowwonder/KWView.cpp).
-	void LoadMapFadeOut();
+	// With a hub map that seamless travel cuts over to, neither.
+	void LoadMapFadeOut(const std::string& map = {});
 	void LoadMapLevelInfo(ULevelInfo* levelInfo);
 	// How many seconds ago LoadMapLevelInfo last drew the loading screen, once (then negative until the next one). For
 	// the mods (src/hp1/mods/LoadingScreenHold.cpp).

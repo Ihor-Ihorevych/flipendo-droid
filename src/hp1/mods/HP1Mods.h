@@ -87,4 +87,7 @@ namespace HP1::Mods
 
 	// LoadingScreenHold.cpp
 	void TickLoadingScreenHold();
+
+	// SeamlessTravel.cpp
+	void TickSeamlessTravel(float realElapsed);
 }

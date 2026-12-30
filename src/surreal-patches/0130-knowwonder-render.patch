@@ -233,7 +233,7 @@ index 3b522523..80f6309e 100644
  		FontGlyph glyph = Font->GetGlyph(c);
  		x += glyph.USize;
 diff --git a/SurrealEngine/Render/RenderCanvas.cpp b/SurrealEngine/Render/RenderCanvas.cpp
-index 56d705f2..54e3e17e 100644
+index 56d705f..520cad0 100644
 --- a/SurrealEngine/Render/RenderCanvas.cpp
 +++ b/SurrealEngine/Render/RenderCanvas.cpp
 @@ -8,6 +8,7 @@
@@ -294,7 +294,7 @@ index 56d705f2..54e3e17e 100644
  		{
  			CallEvent(engine->viewport->Actor(), EventName::RenderOverlays, { ExpressionValue::ObjectValue(engine->canvas) });
  		}
-@@ -112,13 +123,40 @@ void RenderSubsystem::PostRender()
+@@ -112,13 +123,43 @@ void RenderSubsystem::PostRender()
  	Device->SetSceneNode(&Canvas.Frame);
  	if (engine->viewport->Actor())
  		CallEvent(engine->viewport->Actor(), EventName::PostRender, { ExpressionValue::ObjectValue(engine->canvas) });
@@ -320,6 +320,9 @@ index 56d705f2..54e3e17e 100644
 +// A frame with only the console's DrawLevelInfo on a black screen (the loading screen UGameEngine::LoadMap shows)
 +void RenderSubsystem::DrawLevelInfo(const std::string& levelEnterText)
 +{
++	if (!HasDrawArea())
++		return;
++
 +	Device->Brightness = engine->client->Brightness;
 +	Device->Lock(vec4(0.5f, 0.5f, 0.5f, 1.0f), vec4(0.0f, 0.0f, 0.0f, 1.0f), vec4(0.0f), nullptr, nullptr);
 +	ResetCanvas();
@@ -335,7 +338,7 @@ index 56d705f2..54e3e17e 100644
  void RenderSubsystem::PostRenderFlash()
  {
  	Device->SetSceneNode(&Canvas.Frame);
-@@ -144,10 +182,10 @@ void RenderSubsystem::DrawActor(UActor* actor, bool WireFrame, bool ClearZ)
+@@ -144,10 +185,10 @@ void RenderSubsystem::DrawActor(UActor* actor, bool WireFrame, bool ClearZ)
  void RenderSubsystem::DrawClippedActor(UActor* actor, bool WireFrame, int X, int Y, int XB, int YB, bool ClearZ)
  {
  	SceneNode frame;
@@ -350,7 +353,7 @@ index 56d705f2..54e3e17e 100644
  	frame.FX = (float)X * Canvas.uiscale;
  	frame.FY = (float)Y * Canvas.uiscale;
  	frame.FX2 = frame.FX * 0.5f;
-@@ -263,9 +301,10 @@ Array<std::string> RenderSubsystem::FindTextBlocks(const std::string& text)
+@@ -263,9 +304,10 @@ Array<std::string> RenderSubsystem::FindTextBlocks(const std::string& text)
  
  void RenderSubsystem::DrawTextBlockRange(float x, float y, const Array<std::string>& textBlocks, size_t start, size_t end, UFont* font, vec4 color, uint32_t polyflags, float spaceX)
  {
@@ -362,7 +365,7 @@ index 56d705f2..54e3e17e 100644
  		{
  			FontGlyph glyph = font->GetGlyph(c);
  
-@@ -299,6 +338,24 @@ void RenderSubsystem::DrawTextBlockRange(float x, float y, const Array<std::stri
+@@ -299,6 +341,24 @@ void RenderSubsystem::DrawTextBlockRange(float x, float y, const Array<std::stri
  
  void RenderSubsystem::DrawText(UFont* font, vec4 color, float orgX, float orgY, float& curX, float& curY, float& curXL, float& curYL, bool newlineAtEnd, const std::string& text, uint32_t polyflags, bool center, float spaceX, float spaceY, float clipX, float clipY, bool noDraw)
  {
@@ -387,7 +390,7 @@ index 56d705f2..54e3e17e 100644
  	float totalWidth = 0.0f;
  	float totalHeight = 0.0f;
  
-@@ -312,17 +369,14 @@ void RenderSubsystem::DrawText(UFont* font, vec4 color, float orgX, float orgY,
+@@ -312,17 +372,14 @@ void RenderSubsystem::DrawText(UFont* font, vec4 color, float orgX, float orgY,
  		{
  			if (pos != lineBegin)
  			{
@@ -407,7 +410,7 @@ index 56d705f2..54e3e17e 100644
  			lineBegin = pos + 1;
  			lineWidth = 0.0f;
  			lineHeight = 0.0f;
-@@ -332,13 +386,10 @@ void RenderSubsystem::DrawText(UFont* font, vec4 color, float orgX, float orgY,
+@@ -332,13 +389,10 @@ void RenderSubsystem::DrawText(UFont* font, vec4 color, float orgX, float orgY,
  			vec2 blockSize = GetTextSize(font, textBlocks[pos], spaceX, spaceY);
  			if (lineWidth + blockSize.x > clipX)
  			{
@@ -423,7 +426,7 @@ index 56d705f2..54e3e17e 100644
  				curY += lineHeight;
  				totalHeight += lineHeight;
  				totalWidth = std::max(totalWidth, lineWidth);
-@@ -367,16 +418,16 @@ void RenderSubsystem::DrawText(UFont* font, vec4 color, float orgX, float orgY,
+@@ -367,16 +421,16 @@ void RenderSubsystem::DrawText(UFont* font, vec4 color, float orgX, float orgY,
  
  	if (lineBegin < textBlocks.size())
  	{
@@ -445,7 +448,7 @@ index 56d705f2..54e3e17e 100644
  
  	curXL = std::max(curXL, totalWidth);
  	curYL = std::max(curYL, totalHeight);
-@@ -392,6 +443,12 @@ void RenderSubsystem::DrawText(UFont* font, vec4 color, float orgX, float orgY,
+@@ -392,6 +446,12 @@ void RenderSubsystem::DrawText(UFont* font, vec4 color, float orgX, float orgY,
  
  void RenderSubsystem::DrawTextClipped(UFont* font, vec4 color, float orgX, float orgY, float curX, float curY, const std::string& text, uint32_t polyflags, bool checkHotKey, float clipX, float clipY, bool center)
  {
@@ -458,7 +461,7 @@ index 56d705f2..54e3e17e 100644
  	FontGlyph uglyph = font->GetGlyph('_');
  	int uwidth = uglyph.USize;
  	int uheight = uglyph.VSize;
-@@ -408,7 +465,7 @@ void RenderSubsystem::DrawTextClipped(UFont* font, vec4 color, float orgX, float
+@@ -408,7 +468,7 @@ void RenderSubsystem::DrawTextClipped(UFont* font, vec4 color, float orgX, float
  
  	bool foundAmpersand = false;
  	int maxY = 0;
@@ -467,7 +470,7 @@ index 56d705f2..54e3e17e 100644
  	{
  		if (checkHotKey && c == '&' && !foundAmpersand)
  		{
-@@ -468,7 +525,7 @@ void RenderSubsystem::DrawTextClipped(UFont* font, vec4 color, float orgX, float
+@@ -468,7 +528,7 @@ void RenderSubsystem::DrawTextClipped(UFont* font, vec4 color, float orgX, float
  
  			Rectf dest = Rectf::xywh(orgX + curX + centerX, orgY + curY, (float)glyph.USize, (float)glyph.VSize);
  			Rectf src = Rectf::xywh((float)glyph.StartU, (float)glyph.StartV, (float)glyph.USize, (float)glyph.VSize);
@@ -476,7 +479,7 @@ index 56d705f2..54e3e17e 100644
  
  			curX += glyph.USize;
  			maxY = std::max(maxY, glyph.VSize);
-@@ -539,7 +596,7 @@ vec2 RenderSubsystem::GetTextSize(UFont* font, const std::string& text, float sp
+@@ -539,7 +599,7 @@ vec2 RenderSubsystem::GetTextSize(UFont* font, const std::string& text, float sp
  {
  	float x = 0.0f;
  	float y = 0.0f;
@@ -522,7 +525,7 @@ index 0d0b3ba3..c3e19316 100644
  
  void RenderSubsystem::DrawViewport(UViewportWindow* viewport)
 diff --git a/SurrealEngine/Render/RenderSubsystem.cpp b/SurrealEngine/Render/RenderSubsystem.cpp
-index f3fcef6d..645df333 100644
+index f3fcef6..77c6bcf 100644
 --- a/SurrealEngine/Render/RenderSubsystem.cpp
 +++ b/SurrealEngine/Render/RenderSubsystem.cpp
 @@ -1,5 +1,6 @@
@@ -532,7 +535,7 @@ index f3fcef6d..645df333 100644
  #include "RenderSubsystem.h"
  #include "RenderDevice/RenderDevice.h"
  #include "GameWindow.h"
-@@ -12,6 +13,7 @@
+@@ -12,13 +13,22 @@
  #include "Packages/Engine/Resources/Level/UPolys.h"
  #include "VM/ScriptCall.h"
  #include "Engine.h"
@@ -540,7 +543,22 @@ index f3fcef6d..645df333 100644
  
  RenderSubsystem::RenderSubsystem(RenderDevice* renderdevice) : Device(renderdevice)
  {
-@@ -32,30 +34,50 @@ void RenderSubsystem::DrawGame(float levelTimeElapsed)
+ }
+ 
++bool RenderSubsystem::HasDrawArea() const
++{
++	return Device->Viewport->GetNativePixelWidth() > 0 && Device->Viewport->GetNativePixelHeight() > 0;
++}
++
+ void RenderSubsystem::DrawGame(float levelTimeElapsed)
+ {
++	if (!HasDrawArea())
++		return;
++
+ 	LevelTimeElapsed = levelTimeElapsed;
+ 	AutoUV += levelTimeElapsed * 64.0f;
+ 	engine->Level->Light.Tick(levelTimeElapsed);
+@@ -32,30 +42,50 @@ void RenderSubsystem::DrawGame(float levelTimeElapsed)
  	vec3 flashFog = vec3(0.0f, 0.0f, 0.0f);
  
  	UPlayerPawn* player = UObject::TryCast<UPlayerPawn>(engine->CameraActor);
@@ -597,19 +615,33 @@ index f3fcef6d..645df333 100644
  }
  
  void RenderSubsystem::DrawEditorViewport()
+@@ -66,6 +96,9 @@ void RenderSubsystem::DrawEditorViewport()
+ 
+ void RenderSubsystem::DrawVideoFrame(TextureInfo* frame, TextureInfo* background)
+ {
++	if (!HasDrawArea())
++		return;
++
+ 	vec3 flashScale = 0.5f;
+ 	vec3 flashFog = vec3(0.0f, 0.0f, 0.0f);
+ 	Device->Brightness = 0.4f;// engine->client->Brightness;
 diff --git a/SurrealEngine/Render/RenderSubsystem.h b/SurrealEngine/Render/RenderSubsystem.h
-index cd5eb208..9d7b2353 100644
+index cd5eb20..8ac1a0d 100644
 --- a/SurrealEngine/Render/RenderSubsystem.h
 +++ b/SurrealEngine/Render/RenderSubsystem.h
-@@ -23,6 +23,7 @@ public:
+@@ -22,7 +22,11 @@ public:
+ 	void DrawEditorViewport();
  	void DrawVideoFrame(TextureInfo* frame, TextureInfo* background);
  
++	// A minimized window has no pixels: there is nothing to draw to, and no scene texture or swap chain of that size
++	bool HasDrawArea() const;
++
  	void DrawGame(float levelTimeElapsed);
 +	void DrawLevelInfo(const std::string& levelEnterText);
  	void OnMapLoaded();
  
  	void DrawActor(UActor* actor, bool WireFrame, bool ClearZ);
-@@ -106,7 +107,7 @@ private:
+@@ -106,7 +110,7 @@ private:
  
  	struct
  	{

@@ -26,6 +26,12 @@ Times are seconds since the first frame.
 | `HP1_BACKGROUND` | `1` | open the window windowed, behind the other windows and without taking focus, so automated runs don't take over the screen (Windows only; elsewhere the window opens as usual) |
 | `HP1_EXEC` | `"3:@console.MenuBook.SlotPage LoadSelectedSlot"` | commands at those times, `;` separated (below) |
 
+### Level change times in the log
+
+Every level change writes one `Level change:` line: milliseconds for each part of `Engine::LoadMap` and `LoginPlayer` and for
+the new level's first two frames (the first one uploads textures). HP2 also logs `Prepared map ...` when a map was loaded
+ahead, with its longest single step, and `Map ... was prepared` when a level change used it.
+
 ### `HP1_EXEC` commands
 
 | Command | What it does |

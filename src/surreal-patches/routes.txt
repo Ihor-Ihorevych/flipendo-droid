@@ -42,6 +42,8 @@ SurrealEngine/Packages/Engine/Resources/Level/UModel.cpp
 [0100-knowwonder-core.patch] flipendo: build (src/knowwonder/, src/hp1/), natives, engine loop (input and KnowWonder's mouse axis scale, console, saves, view), missing data messages
 CMakeLists.txt
 SurrealEngine/Package/PackageManager.*
+SurrealEngine/Package/PackageWriter.cpp
+SurrealEngine/GC/**
 SurrealEngine/Engine.*
 SurrealEngine/Native/NCanvas.cpp
 SurrealEngine/Packages/Engine/Actors/UActor_Base.cpp
