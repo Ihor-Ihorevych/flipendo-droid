@@ -17,6 +17,10 @@ runner translates the game's program to C++ and compiles it on the phone, once, 
   (`files/ps2/<serial>/prebuild.progress`). On a 12-core PC this takes about 50 seconds.
 * **Playing**: the runner loads that library like the live libraries a window run makes, and the game never stops for code of its own
   program. Vector-unit programs the game uploads are compiled in the background (the same compiler) and interpreted until they are ready.
+* **Until the first picture** a line on the black screen says that the game is starting; after 90 seconds without a picture it offers a
+  restart with OpenGL ES. The graphics API is Vulkan, then OpenGL ES when Vulkan cannot start (`PS2_GPU_BACKEND` is left empty for this:
+  `vulkan` tries nothing else and ends in the software renderer). A native crash before the first picture switches to OpenGL ES for good
+  (`Ps2Activity.leaveCrashedVulkan`, needs Android 11); Settings > Game > Renderer switches back.
 * **Discs**: an `.iso`, a raw `.bin` (2352-byte sectors, mode 1 or 2) with its `.cue` (a sheet whose file name does not match the BIN is
   fine: the one image beside it is used), or a folder with the disc's files (`SYSTEM.CNF` in it; the file system is made in memory).
   A folder cannot serve a game that has sector numbers of the real disc in its code. Nothing is converted: a 650 MB BIN is read in place.

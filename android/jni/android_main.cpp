@@ -389,6 +389,13 @@ static bool HasGame(const std::string& dir)
 		if (access((dir + exe).c_str(), F_OK) == 0)
 			return true;
 	}
+	// a copy whose program was renamed or left out: the packages only that game has (as in GameFiles.isGame)
+	for (const char* system : { "/System/", "/system/" })
+	{
+		auto has = [&](const char* name) { return access((dir + system + name).c_str(), F_OK) == 0; };
+		if ((has("HarryPotter.u") && has("HPBase.u")) || (has("hgame.u") && has("HPModels.u")))
+			return true;
+	}
 	return false;
 }
 

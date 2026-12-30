@@ -41,6 +41,7 @@ enum { CMD_NONE = 0, CMD_SAVE_STATE = 1, CMD_LOAD_STATE = 2, CMD_QUIT = 3 };
 std::string g_systemDir, g_saveDir;
 std::map<std::string, std::string> g_options;
 retro_hw_render_callback g_hw{};
+retro_get_num_images_t g_numDiscs = nullptr; // the core's count of discs: 0 when it could not open the image
 bool g_hwSet = false;
 bool g_reinitVideo = false;
 GLuint g_fbo = 0, g_tex = 0, g_depth = 0;
@@ -156,6 +157,9 @@ bool Environment(unsigned cmd, void* data)
 	case RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME:
 	case RETRO_ENVIRONMENT_SET_CORE_OPTIONS_UPDATE_DISPLAY_CALLBACK:
 	case RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY:
+		return true;
+	case RETRO_ENVIRONMENT_SET_DISK_CONTROL_INTERFACE:
+		g_numDiscs = static_cast<const retro_disk_control_callback*>(data)->get_num_images;
 		return true;
 	case RETRO_ENVIRONMENT_SET_MESSAGE:
 		LOGI("core message: %s", static_cast<retro_message*>(data)->msg);
@@ -513,6 +517,15 @@ int RunHost(int argc, char** argv)
 	{
 		LOGE("the core refused %s", disc);
 		Toast("The disc could not be loaded");
+		return 5;
+	}
+	// An image it cannot open is no failure for the core: it starts the BIOS with an empty drive, which shows OpenBIOS's turning cube forever.
+	if (g_numDiscs && g_numDiscs() == 0)
+	{
+		LOGE("no disc in the drive: the core could not open %s", disc);
+		Toast("The disc could not be loaded");
+		core.unload_game();
+		core.deinit();
 		return 5;
 	}
 	if (!g_hwSet && !g_software)

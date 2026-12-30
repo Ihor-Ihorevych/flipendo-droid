@@ -52,13 +52,20 @@ The PS1 games are the third runtime of the APK, next to the PC engine and HP3, a
 | Host | `android/jni/ps1_host.cpp` (`libps1host.so`) | the libretro frontend on SDL3: GLES 3.x context, the core's framebuffer (or its software frame, uploaded to a texture) blitted letterboxed to its aspect ratio, SDL audio stream as the clock, gamepad and key input, save states |
 | Activity | `Ps1Activity` (process `:ps1`, extends `SDLActivity`, `getLibraries()` = SDL3 + ps1host) | prepares the BIOS and folders, the pause menu (back key or the menu button: resume, save state, load state, control layout, quit) |
 | Pad | `Ps1PadLayout` (geometry and groups, tested), `Ps1PadView` (drawing, multi-touch, layout editor) | on-screen PS1 pad; ids are libretro's joypad ids |
-| Discs | `Ps1DiscConverter`, `Ps1Setup` (tested) | find a disc, MDF to BIN/CUE, picked files and folders, BIOS check |
+| Discs | `Ps1DiscConverter`, `Ps1DiscCheck`, `Ps1Setup` (tested) | find a disc, MDF to BIN/CUE, picked files and folders, BIOS check |
 | Launcher | `SetupActivity` | PC / PS1 tabs; the PS1 tab has its own game choice (`ps1.game`), so the PC choice is kept |
 
 - **Where things are**: discs are looked for in `<files>/FlipendoPS1/HP1` and `HP2` (`<files>` = `/sdcard/Android/data/io.github.flipendo.spike/files/`; an old `/sdcard/FlipendoPS1` still counts while *All files access* is on) (and one folder inside), unless the
   player picks a folder (*Choose folder*) or one image file (*Choose image file*; a picked `.mds` means its `.mdf`, a
   `.bin` its `.cue`). A picked file wins over a picked folder, which wins over the default folder. Converted images go to
   `<game folder>/disc`, memory cards and save states to `<game folder>/saves`.
+- **The disc check** (`Ps1DiscCheck`, tested; before every start): the core starts its BIOS with an empty drive when it cannot open an
+  image, and OpenBIOS's shell then shows a turning, colour-changing cube forever (testers call it "a flying square"). So the image is
+  looked into first. The sector size comes from the sync patterns in the image, so an `.mdf` needs no `.mds`; 2448-byte sectors in any
+  image are converted; a `.cue` whose `.bin` was renamed gets a corrected sheet in `<game folder>/disc`. Refused with a reason: a
+  `.cue` without its `.bin`, a PS2 disc, something that is no PlayStation disc, and an `.iso` of 2048-byte sectors (the core reads
+  `.iso` as raw 2352-byte sectors, and the music and video sectors are not complete in such a copy anyway). A `.chd` is left to
+  the core; the host ends with a message when the core has no disc in the drive (`get_num_images() == 0`).
 - **BIOS**: the bundled OpenBIOS (`android/ps1/`, copied to the app's files on first start) unless a 512 KB file is picked.
 - **Renderer**: *OpenGL ES* (default, the core's hardware renderer, scaled by the resolution) or *Software* (the core
   draws on the CPU at the PS1's own resolution; any GPU). Launcher pref `ps1.renderer`, `Ps1Activity` extra

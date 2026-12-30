@@ -1,6 +1,7 @@
 #include "Precomp.h"
 #include "Test.h"
 #include "GameFolder.h"
+#include "UE1GameDatabase.h"
 #include <filesystem>
 #include <fstream>
 
@@ -50,6 +51,50 @@ TEST(GameRootFromPath_SystemFolderGoesUp)
 {
 	FakeInstall game;
 	CHECK(GameFolderSelection::GameRootFromPath((game.root / "System").string()) == game.root.string());
+}
+
+namespace
+{
+	void AddPackages(const FakeInstall& game, std::initializer_list<const char*> names)
+	{
+		for (const char* name : names)
+			std::ofstream(game.root / "System" / name) << "x";
+	}
+}
+
+TEST(FindGame_UnknownExecutableAlone)
+{
+	FakeInstall game; // its HP.exe is no known release and there are no packages
+	std::string problem;
+	CHECK(FindUE1GameInPath(game.root.string(), &problem).first == KnownUE1Games::UE1_GAME_NOT_FOUND);
+	CHECK(problem.find("not a recognised version") != std::string::npos);
+}
+
+TEST(FindGame_HP1ByItsPackages)
+{
+	FakeInstall game;
+	AddPackages(game, { "HarryPotter.u", "HPBase.u", "HPModels.u" });
+	CHECK(FindUE1GameInPath(game.root.string()) == std::make_pair(KnownUE1Games::HARRYPOTTER1_433, std::string("HP.exe")));
+	std::filesystem::remove(game.root / "System" / "HP.exe");
+	CHECK(FindUE1GameInPath(game.root.string()) == std::make_pair(KnownUE1Games::HARRYPOTTER1_433, std::string("HP.exe")));
+}
+
+TEST(FindGame_HP2ByItsPackages)
+{
+	FakeInstall game;
+	std::filesystem::remove(game.root / "System" / "HP.exe");
+	AddPackages(game, { "hgame.u", "HPModels.u" });
+	CHECK(FindUE1GameInPath(game.root.string()) == std::make_pair(KnownUE1Games::HARRYPOTTER2_433, std::string("Game.exe")));
+	AddPackages(game, { "Game.exe" });
+	CHECK(FindUE1GameInPath(game.root.string()) == std::make_pair(KnownUE1Games::HARRYPOTTER2_433, std::string("Game.exe")));
+}
+
+TEST(FindGame_HP3IsNotHP2)
+{
+	FakeInstall game;
+	std::filesystem::remove(game.root / "System" / "HP.exe");
+	AddPackages(game, { "HGame.u", "kwGame.u", "Core.u" });
+	CHECK(FindUE1GameInPath(game.root.string()).first == KnownUE1Games::UE1_GAME_NOT_FOUND);
 }
 
 TEST(GameRootFromPath_MissingFolderUnchanged)

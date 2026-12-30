@@ -100,10 +100,10 @@ public class Ps1Activity extends SDLActivity {
         }
 
         disc = discPath != null ? new File(discPath) : new File("");
-        if (Ps1DiscConverter.needsConversion(disc)) {
+        if (Ps1DiscCheck.needsConversion(disc)) {
             // the launcher converts before it starts us; this is the fallback for a direct start
             try {
-                disc = Ps1DiscConverter.convertMdf(disc, new File(Ps1Setup.defaultDir(game), "disc"));
+                disc = Ps1DiscCheck.prepare(disc, new File(Ps1Setup.defaultDir(game), "disc"));
             } catch (IOException e) {
                 android.util.Log.e("flipendo", "PS1 disc conversion failed: " + e.getMessage());
             }

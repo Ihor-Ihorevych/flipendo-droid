@@ -1348,6 +1348,7 @@ public class SetupActivity extends Activity {
             return;
         }
         getSharedPreferences("setup", MODE_PRIVATE).edit().putString(PREF_GAME, value).apply();
+        gameMissing = false; // that was the other game; begin() looks for this one
         showGame();
         if (started) {
             gameReady = false;
@@ -1667,7 +1668,7 @@ public class SetupActivity extends Activity {
         File disc = Ps1Setup.resolveDisc(pickedDisc, pickedFolder, Ps1Setup.defaultDir(game));
         if (disc != null) {
             ps1DiscText.setTextColor(0xFF9BE39B);
-            ps1DiscText.setText(disc.getPath() + (Ps1DiscConverter.needsConversion(disc) ? tr("\n(converted for the emulator the first time you play)") : ""));
+            ps1DiscText.setText(disc.getPath() + (Ps1DiscCheck.needsConversion(disc) ? tr("\n(converted for the emulator the first time you play)") : ""));
         } else if (pickedDisc == null && pickedFolder == null && ps1BundlePending(game)) {
             ps1DiscText.setTextColor(0xFF9BE39B);
             ps1DiscText.setText(tr("The game is inside this app. It unpacks into ") + Ps1Setup.defaultDir(game).getPath()
@@ -1983,7 +1984,7 @@ public class SetupActivity extends Activity {
         startActivity(intent); // the launcher stays behind: leaving the game (or the end of the preparation) comes back to it
     }
 
-    /** Play on the PS1 tab: finds the disc, converts an .mdf to BIN/CUE once, and starts the emulator. */
+    /** Play on the PS1 tab: finds the disc, checks it (an image the emulator cannot read is converted once, or refused with the reason), and starts the emulator. */
     private void startPs1() {
         if (ps1Starting) return;
         android.content.SharedPreferences p = getSharedPreferences("setup", MODE_PRIVATE);
@@ -2002,7 +2003,7 @@ public class SetupActivity extends Activity {
         ps1Starting = true;
         ps1Message.setTextColor(PARCHMENT);
         ps1Message.setText(unpack ? tr("Unpacking the game from the app (the first time only)...")
-                : Ps1DiscConverter.needsConversion(disc) ? tr("Converting the disc image for the emulator (once)...") : tr("Starting..."));
+                : Ps1DiscCheck.needsConversion(disc) ? tr("Converting the disc image for the emulator (once)...") : tr("Starting..."));
         if (unpack) {
             status.setVisibility(android.view.View.VISIBLE); // the progress of the unpacking (installBundle) is shown there
             bar.setVisibility(android.view.View.VISIBLE);
@@ -2017,11 +2018,12 @@ public class SetupActivity extends Activity {
                     if (source == null) error = tr("the game could not be unpacked");
                 }
                 File toPlay = source;
-                if (error == null && Ps1DiscConverter.needsConversion(source)) {
+                if (error == null) {
                     try {
-                        toPlay = Ps1DiscConverter.convertMdf(source, new File(Ps1Setup.defaultDir(game), "disc"));
+                        toPlay = Ps1DiscCheck.prepare(source, new File(Ps1Setup.defaultDir(game), "disc"));
                     } catch (IOException e) {
-                        error = e.getMessage();
+                        android.util.Log.e("flipendo", "the PS1 disc " + source + ": " + e);
+                        error = tr(String.valueOf(e.getMessage())) + "\n" + source.getPath();
                     }
                 }
                 final File image = toPlay;
@@ -2563,6 +2565,8 @@ public class SetupActivity extends Activity {
         }
     }
 
+    private int beginRun; // counts the searches for the game: what a search finds counts only while no newer one has started
+
     /** Unpacks the game data if this APK carries it, then starts the game. */
     private void begin() {
         if (isPs1() || isPs2()) {
@@ -2574,6 +2578,7 @@ public class SetupActivity extends Activity {
         pcBegun = true;
         incompleteDir = null;
         gameMissing = false;
+        final int run = ++beginRun;
         new Thread(new Runnable() {
             public void run() {
                 // a folder with only Game.exe picked under the HP1 key (an early build) belongs to HP2
@@ -2587,7 +2592,8 @@ public class SetupActivity extends Activity {
                 // The two games are independent: only the chosen one's files are touched, and the other may be missing altogether.
                 // the config folder also holds the port's own files (log, renderer choice) for all games, so it has to exist.
                 new File(AppPaths.config()).mkdirs();
-                new File(AppPaths.gameDir("hp1")).mkdirs();
+                // every game's folder is there to copy into, with its right name
+                for (String g : new String[] { "hp1", "hp2", "hp3" }) new File(AppPaths.gameDir(g)).mkdirs();
                 final String chosen = chosenGame();
                 final boolean hp1 = "hp1".equals(chosen), hp2 = "hp2".equals(chosen);
                 boolean text = false;
@@ -2615,6 +2621,7 @@ public class SetupActivity extends Activity {
                     android.util.Log.e("flipendo", "the game in " + found + " lacks " + lacking);
                     ui.post(new Runnable() {
                         public void run() {
+                            if (run != beginRun) return; // another game was chosen meanwhile
                             incompleteDir = half;
                             incompleteFiles = lacking;
                             gameMissing = true;
@@ -2722,6 +2729,7 @@ public class SetupActivity extends Activity {
                 final File game = found;
                 ui.post(new Runnable() {
                     public void run() {
+                        if (run != beginRun) return; // another game was chosen meanwhile
                         if (game == null) {
                             // The menu stays usable (other games, the PS1 tab, the folder settings): the missing files are said
                             // in place, and Play turns into "Add game files", which opens the card that explains it.
@@ -2764,6 +2772,7 @@ public class SetupActivity extends Activity {
             bar.setVisibility(android.view.View.GONE);
             status.setText("");
             status.setVisibility(android.view.View.GONE);
+            updatePlayLabel(); // it may still say what the last search, or the last game, left there ("Add game files")
             play.setVisibility(android.view.View.VISIBLE);
             if (getCurrentFocus() == null) play.requestFocus(); // a gamepad's A presses it (but never pull the pad away from what it is on)
             return;
@@ -2851,24 +2860,9 @@ public class SetupActivity extends Activity {
         return dirKey(chosenGame());
     }
 
-    /** A folder with the chosen game: System/Game.exe for HP2, System/HP.exe for HP1. */
+    /** A folder with the chosen game (HP2 or HP1), by its program or its script packages (GameFiles.isGame). */
     static File findGameFor(boolean hp2, File dir, int depth) {
-        String exe = hp2 ? "Game.exe" : "HP.exe";
-        if (new File(dir, "System/" + exe).isFile() || new File(dir, "system/" + exe).isFile()) {
-            return dir;
-        }
-        File[] children = depth > 0 ? dir.listFiles() : null;
-        if (children != null) {
-            for (File child : children) {
-                if (child.isDirectory() && !child.getName().startsWith(".")) {
-                    File found = findGameFor(hp2, child, depth - 1);
-                    if (found != null) {
-                        return found;
-                    }
-                }
-            }
-        }
-        return null;
+        return GameFiles.find(hp2, dir, depth);
     }
 
     /** HP2's own Russian text files, shipped with the Russian edition in a harry2 folder beside System (Core.rus, Engine.rus,
@@ -3090,7 +3084,7 @@ public class SetupActivity extends Activity {
         writeSmallFile(marker, code);
     }
 
-    /** Whether the folder is HP2's (System/Game.exe, no System/HP.exe). */
+    /** Whether the folder is HP2's (and not HP1's). */
     static boolean isHp2Folder(String dir) {
         if (dir == null) {
             return false;
@@ -3099,10 +3093,9 @@ public class SetupActivity extends Activity {
         return findGameFor(true, d, 0) != null && findGameFor(false, d, 0) == null;
     }
 
-    /** The folder with System/HP.exe: the game folder itself, or one or two levels inside it (a copy made one folder too deep). */
+    /** The folder with HP1 or HP2: the game folder itself, or one or two levels inside it (a copy made one folder too deep). */
     static File findGame(File dir, int depth) {
-        if (new File(dir, "System/HP.exe").isFile() || new File(dir, "system/HP.exe").isFile()
-                || new File(dir, "System/Game.exe").isFile() || new File(dir, "system/Game.exe").isFile()) {
+        if (GameFiles.isGame(false, dir) || GameFiles.isGame(true, dir)) {
             return dir;
         }
         File[] children = depth > 0 ? dir.listFiles() : null;

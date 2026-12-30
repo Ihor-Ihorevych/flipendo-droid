@@ -32,7 +32,35 @@ public final class GameFilesTest {
         return dir;
     }
 
+    private static File install(String system, String... files) throws IOException {
+        File dir = Files.createTempDirectory("gamefind").toFile();
+        for (String f : files) write(new File(dir, system + "/" + f), f);
+        return dir;
+    }
+
+    private static void finding() throws IOException {
+        File hp2 = install("system", "Core.u", "Engine.u", "hgame.u", "HPModels.u", "Game.exe");
+        check(GameFiles.isGame(true, hp2) && !GameFiles.isGame(false, hp2), "HP2 by its program");
+        File renamed = install("system", "Core.u", "Engine.u", "HGame.u", "HPModels.u", "Harry Potter II.exe");
+        check(GameFiles.isGame(true, renamed) && !GameFiles.isGame(false, renamed), "HP2 with a renamed program, by its packages");
+        File shouting = install("SYSTEM", "GAME.EXE");
+        check(GameFiles.isGame(true, shouting), "HP2 whose names are in capitals");
+        File hp1 = install("System", "Core.u", "HarryPotter.u", "HPBase.u", "HPModels.u");
+        check(GameFiles.isGame(false, hp1) && !GameFiles.isGame(true, hp1), "HP1 without HP.exe, by its packages");
+        File hp3 = install("system", "Core.u", "Engine.u", "HGame.u", "kwGame.u", "hp3.exe");
+        check(!GameFiles.isGame(true, hp3) && !GameFiles.isGame(false, hp3), "HP3 (which has an HGame.u too) is neither");
+        check(hp2.equals(GameFiles.find(true, new File(hp2, "system"), 0)), "the System folder itself stands for the game");
+        check(GameFiles.find(true, hp2.getParentFile().getParentFile(), 0) == null, "depth 0 does not look inside");
+        File outer = Files.createTempDirectory("gamefind").toFile();
+        write(new File(outer, "EA Games/HP2/system/hgame.u"), "x");
+        write(new File(outer, "EA Games/HP2/system/HPModels.u"), "x");
+        check(new File(outer, "EA Games/HP2").equals(GameFiles.find(true, outer, 2)), "two folders deeper is found");
+        check(GameFiles.find(true, outer, 1) == null, "but not past the depth");
+        check(GameFiles.find(true, new File(outer, "nope"), 2) == null, "a missing folder has no game");
+    }
+
     public static void main(String[] args) throws Exception {
+        finding();
         File dir = game();
         write(new File(dir, "System/Default.ini"), "def");
         write(new File(dir, "System/DefUser.ini"), "user");

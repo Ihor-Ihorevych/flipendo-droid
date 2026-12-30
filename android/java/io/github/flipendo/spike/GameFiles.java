@@ -18,6 +18,37 @@ final class GameFiles {
     }
 
     /**
+     * Whether dir is the game's folder: its System has the game's program, or the script packages only this game has. The engine runs
+     * from the packages, so a copy whose program was renamed, repacked or left out plays too. (hgame.u alone would not do: HP3 has an
+     * HGame.u; the engine's FindUE1GameInPath looks for the same files.)
+     */
+    static boolean isGame(boolean hp2, File dir) {
+        File system = IniRepair.child(dir, "System");
+        if (system == null || !system.isDirectory()) return false;
+        return has(system, hp2 ? "Game.exe" : "HP.exe")
+                || (hp2 ? has(system, "hgame.u") && has(system, "HPModels.u") : has(system, "HarryPotter.u") && has(system, "HPBase.u"));
+    }
+
+    private static boolean has(File dir, String name) {
+        File f = IniRepair.child(dir, name);
+        return f != null && f.isFile();
+    }
+
+    /** dir, or a folder up to depth levels below it, that is the game's; for the game's System folder itself, the folder above. Else null. */
+    static File find(boolean hp2, File dir, int depth) {
+        if (isGame(hp2, dir)) return dir;
+        File parent = dir.getParentFile();
+        if (dir.getName().equalsIgnoreCase("System") && parent != null && isGame(hp2, parent)) return parent;
+        File[] children = depth > 0 ? dir.listFiles() : null;
+        for (int i = 0; children != null && i < children.length; i++) {
+            if (!children[i].isDirectory() || children[i].getName().startsWith(".")) continue;
+            File found = find(hp2, children[i], depth - 1);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    /**
      * Completes what can be completed from the folder itself, then returns what the game still lacks (empty when it can start):
      * a multi-language installer keeps the inis and texts in System/&lt;language number&gt; until setup moves them up, and a game
      * that has run on a PC has its own inis even when the shipped defaults were not copied.

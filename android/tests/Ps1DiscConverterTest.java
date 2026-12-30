@@ -117,14 +117,19 @@ public final class Ps1DiscConverterTest {
         check(Ps1DiscConverter.findDisc(g) == null, "findDiscOfEmptyFolderIsNull");
         check(Ps1DiscConverter.findDisc(new File(g, "missing")) == null, "findDiscOfMissingFolderIsNull");
         Files.write(new File(g, "a.mdf").toPath(), new byte[1]);
-        check(Ps1DiscConverter.findDisc(g) == null, "mdfWithoutMdsIsNotADisc");
+        check(Ps1DiscConverter.findDisc(g).getName().equals("a.mdf"), "findsMdfWithoutMds");
         Files.write(new File(g, "a.mds").toPath(), new byte[1]);
         check(Ps1DiscConverter.findDisc(g).getName().equals("a.mdf"), "findsMdfWithMds");
         Files.write(new File(g, "b.bin").toPath(), new byte[1]);
         Files.write(new File(g, "b.cue").toPath(), new byte[1]);
         check(Ps1DiscConverter.findDisc(g).getName().equals("b.cue"), "cuePreferredOverMdf");
-        check(!Ps1DiscConverter.needsConversion(new File(g, "b.cue")) && Ps1DiscConverter.needsConversion(new File(g, "a.mdf")),
-                "onlyMdfNeedsConversion");
+
+        // a bare .bin counts last, and only when it is large enough for a disc (a BIOS is 512 KB)
+        File h = tempDir();
+        try (java.io.RandomAccessFile f = new java.io.RandomAccessFile(new File(h, "scph5501.bin"), "rw")) { f.setLength(512 * 1024); }
+        check(Ps1DiscConverter.findDisc(h) == null, "aBiosIsNotADisc");
+        try (java.io.RandomAccessFile f = new java.io.RandomAccessFile(new File(h, "game.bin"), "rw")) { f.setLength(5 << 20); }
+        check(Ps1DiscConverter.findDisc(h).getName().equals("game.bin"), "aBareBinIsFoundLast");
 
         System.out.println(failures == 0 ? "ALL PASS" : failures + " FAILED");
         System.exit(failures == 0 ? 0 : 1);

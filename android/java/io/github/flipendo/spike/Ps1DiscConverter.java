@@ -14,32 +14,35 @@ import java.nio.charset.StandardCharsets;
  *
  * SwanStation reads BIN/CUE (and CHD, ISO) but not Alcohol 120% images. HP1's disc is an MDF/MDS pair whose single data
  * track has 2448-byte sectors: 2352 data bytes and 96 subchannel bytes. {@link #convertMdf} keeps the first 2352 bytes of
- * each sector (what a BIN holds) and writes a one-track MODE2/2352 CUE next to it. See docs/ps1.md.
+ * each sector (what a BIN holds) and writes a one-track MODE2/2352 CUE next to it. The sector size is read from the image
+ * itself (Ps1DiscCheck), so the .mds is only needed for an image that does not show it. See docs/ps1.md.
  */
 public final class Ps1DiscConverter {
     private Ps1DiscConverter() {}
 
     static final int DATA_BYTES = 2352;
+    static final long SMALLEST_BIN = 4L << 20;
     private static final int MDS_SESSIONS_OFFSET = 0x50;
     private static final int TRACK_BLOCK_SIZE = 80;
 
     /**
-     * The playable disc in a game folder: a .cue (or .chd) first, then an .mdf that has its .mds, then a bare .iso or .img.
-     * A bare .bin is no disc here (it belongs to a .cue). Null if there is none.
+     * The playable disc in a game folder: a .cue (or .chd) first, then an .mdf, then a bare .iso or .img, then the largest bare
+     * .bin (a few megabytes at least: a BIOS is a .bin too). Null if there is none.
      */
     public static File findDisc(File dir) {
         File[] files = dir == null ? null : dir.listFiles();
         if (files == null) return null;
         java.util.Arrays.sort(files);
-        File mdf = null, bare = null;
+        File mdf = null, bare = null, bin = null;
         for (File f : files) {
             String n = f.getName().toLowerCase(java.util.Locale.ROOT);
             if (!f.isFile()) continue;
             if (n.endsWith(".cue") || n.endsWith(".chd")) return f;
-            if (n.endsWith(".mdf") && mdf == null && new File(dir, baseName(f) + ".mds").isFile()) mdf = f;
+            if (n.endsWith(".mdf") && mdf == null) mdf = f;
             if ((n.endsWith(".iso") || n.endsWith(".img")) && bare == null) bare = f;
+            if (n.endsWith(".bin") && f.length() >= SMALLEST_BIN && (bin == null || f.length() > bin.length())) bin = f;
         }
-        return mdf != null ? mdf : bare;
+        return mdf != null ? mdf : bare != null ? bare : bin;
     }
 
     /** {@link #findDisc(File)} in the folder, then in the folders inside it down to depth levels (0 is the folder only). */
@@ -58,22 +61,28 @@ public final class Ps1DiscConverter {
         return null;
     }
 
-    /** True for an image the emulator cannot open as it is. */
-    public static boolean needsConversion(File disc) {
-        return disc.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".mdf");
+    /** The .mds beside an .mdf, or null. */
+    static File mdsOf(File mdf) {
+        File mds = new File(mdf.getParentFile(), baseName(mdf) + ".mds");
+        return mds.isFile() ? mds : null;
+    }
+
+    /** {@link #convert} with the sector size the .mds beside the image gives. */
+    public static File convertMdf(File mdf, File outDir) throws IOException {
+        File mds = mdsOf(mdf);
+        if (mds == null) throw new IOException("no " + baseName(mdf) + ".mds next to " + mdf.getName());
+        return convert(mdf, readSectorSize(mds), outDir);
     }
 
     /**
-     * Converts mdf (with its .mds beside it) into outDir/&lt;name&gt;.bin and .cue and returns the cue. An image that was
-     * converted before (a bin of the right size, newer than the mdf, and a cue) is reused.
-     * @throws IOException with a message naming the problem: no .mds, an unknown sector size, a size that is not a whole
-     *         number of sectors, or a disk error
+     * Writes an image of sectorSize-byte sectors as outDir/&lt;name&gt;.bin and .cue and returns the cue. An image that was
+     * converted before (a bin of the right size, newer than the image, and a cue) is reused.
+     * @throws IOException with a message naming the problem: an unknown sector size, a size that is not a whole number of
+     *         sectors, or a disk error
      */
-    public static File convertMdf(File mdf, File outDir) throws IOException {
-        String base = baseName(mdf);
-        File mds = new File(mdf.getParentFile(), base + ".mds");
-        if (!mds.isFile()) throw new IOException("no " + mds.getName() + " next to " + mdf.getName());
-        int sectorSize = readSectorSize(mds);
+    static File convert(File mdf, int sectorSize, File outDir) throws IOException {
+        // never onto the image itself (a .bin that lies in outDir)
+        String base = baseName(mdf) + (outDir.getAbsoluteFile().equals(mdf.getAbsoluteFile().getParentFile()) ? "-converted" : "");
         if (sectorSize != DATA_BYTES && sectorSize != DATA_BYTES + 96)
             throw new IOException(mdf.getName() + ": unsupported sector size " + sectorSize);
         long length = mdf.length();
@@ -153,7 +162,7 @@ public final class Ps1DiscConverter {
         return total;
     }
 
-    private static String baseName(File f) {
+    static String baseName(File f) {
         String n = f.getName();
         int dot = n.lastIndexOf('.');
         return dot < 0 ? n : n.substring(0, dot);

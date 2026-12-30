@@ -406,6 +406,14 @@ final class Tr {
         { "No text files of the game in this folder: choose the folder with HpMenu, HpDialog... in the game's language", "В этой папке нет текстов игры: выберите папку с HpMenu, HpDialog... на нужном языке", "У цій теці немає текстів гри: виберіть теку з HpMenu, HpDialog... потрібною мовою", "У гэтай папцы няма тэкстаў гульні: выберыце папку з HpMenu, HpDialog... на патрэбнай мове" },
         { "Vibration", "Вибрация", "Вібрація", "Вібрацыя" },
         { "Buttons, hits and hard landings", "Кнопки, удары и жёсткие приземления", "Кнопки, удари та жорсткі приземлення", "Кнопкі, удары і жорсткія прызямленні" },
+        { "this is not a PlayStation disc image, or the copy is damaged", "это не образ диска PlayStation, или копия повреждена", "це не образ диска PlayStation, або копія пошкоджена", "гэта не вобраз дыска PlayStation, або копія пашкоджана" },
+        { "the .bin that belongs to this .cue is missing: copy it into the same folder", "нет файла .bin к этому .cue: скопируйте его в ту же папку", "немає файлу .bin до цього .cue: скопіюйте його в ту саму папку", "няма файла .bin да гэтага .cue: скапіюйце яго ў тую ж папку" },
+        { "this is a PlayStation 2 disc: play it on the PS2 tab", "это диск PlayStation 2: запустите его на вкладке PS2", "це диск PlayStation 2: запустіть його на вкладці PS2", "гэта дыск PlayStation 2: запусціце яго на ўкладцы PS2" },
+        { "this kind of .iso leaves out the game's music and videos: use a BIN/CUE or CHD copy of the disc", "в таком .iso нет музыки и видео игры: нужна копия диска в BIN/CUE или CHD", "у такому .iso немає музики та відео гри: потрібна копія диска у BIN/CUE або CHD", "у такім .iso няма музыкі і відэа гульні: патрэбна копія дыска ў BIN/CUE або CHD" },
+        { "Starting the game. The first start can take a few minutes.", "Игра запускается. Первый запуск может занять несколько минут.", "Гра запускається. Перший запуск може тривати кілька хвилин.", "Гульня запускаецца. Першы запуск можа заняць некалькі хвілін." },
+        { "Still no picture. A slow phone can need several minutes; if nothing changes, restart with OpenGL ES.", "Картинки всё ещё нет. Медленному телефону может понадобиться несколько минут; если ничего не меняется, перезапустите с OpenGL ES.", "Зображення досі немає. Повільному телефону може знадобитися кілька хвилин; якщо нічого не змінюється, перезапустіть з OpenGL ES.", "Выявы ўсё яшчэ няма. Павольнаму тэлефону можа спатрэбіцца некалькі хвілін; калі нічога не мяняецца, перазапусціце з OpenGL ES." },
+        { "Restart with OpenGL ES", "Перезапустить с OpenGL ES", "Перезапустити з OpenGL ES", "Перазапусціць з OpenGL ES" },
+        { "Vulkan did not work on this phone: using OpenGL ES", "Vulkan не заработал на этом телефоне: используется OpenGL ES", "Vulkan не запрацював на цьому телефоні: використовується OpenGL ES", "Vulkan не запрацаваў на гэтым тэлефоне: выкарыстоўваецца OpenGL ES" },
     };
 
     /** Georgian and Latvian: { English, Georgian, Latvian }. */
@@ -684,6 +692,14 @@ final class Tr {
         { "No text files of the game in this folder: choose the folder with HpMenu, HpDialog... in the game's language", "ამ საქაღალდეში თამაშის ტექსტები არ არის: აირჩიეთ საქაღალდე HpMenu, HpDialog... სასურველ ენაზე", "Šajā mapē nav spēles tekstu: izvēlieties mapi ar HpMenu, HpDialog... vajadzīgajā valodā" },
         { "Vibration", "ვიბრაცია", "Vibrācija" },
         { "Buttons, hits and hard landings", "ღილაკები, დარტყმა და ძლიერი დაშვება", "Pogas, trāpījumi un cieta nolaišanās" },
+        { "this is not a PlayStation disc image, or the copy is damaged", "ეს არ არის PlayStation-ის დისკის ასლი, ან ასლი დაზიანებულია", "tas nav PlayStation diska attēls, vai kopija ir bojāta" },
+        { "the .bin that belongs to this .cue is missing: copy it into the same folder", "ამ .cue-ს .bin ფაილი აკლია: დააკოპირეთ იმავე საქაღალდეში", "trūkst šim .cue atbilstošā .bin faila: iekopējiet to tajā pašā mapē" },
+        { "this is a PlayStation 2 disc: play it on the PS2 tab", "ეს PlayStation 2-ის დისკია: გაუშვით PS2-ის ჩანართიდან", "šis ir PlayStation 2 disks: palaidiet to cilnē PS2" },
+        { "this kind of .iso leaves out the game's music and videos: use a BIN/CUE or CHD copy of the disc", "ასეთ .iso-ში თამაშის მუსიკა და ვიდეო არ არის: საჭიროა დისკის BIN/CUE ან CHD ასლი", "šāda veida .iso nav spēles mūzikas un video: izmantojiet diska BIN/CUE vai CHD kopiju" },
+        { "Starting the game. The first start can take a few minutes.", "თამაში იწყება. პირველ გაშვებას შეიძლება რამდენიმე წუთი დასჭირდეს.", "Spēle tiek palaista. Pirmā palaišana var ilgt dažas minūtes." },
+        { "Still no picture. A slow phone can need several minutes; if nothing changes, restart with OpenGL ES.", "სურათი ჯერ არ ჩანს. ნელ ტელეფონს შეიძლება რამდენიმე წუთი დასჭირდეს; თუ არაფერი იცვლება, გადატვირთეთ OpenGL ES-ით.", "Attēla joprojām nav. Lēnam tālrunim var būt vajadzīgas vairākas minūtes; ja nekas nemainās, pārstartējiet ar OpenGL ES." },
+        { "Restart with OpenGL ES", "გადატვირთვა OpenGL ES-ით", "Pārstartēt ar OpenGL ES" },
+        { "Vulkan did not work on this phone: using OpenGL ES", "Vulkan-მა ამ ტელეფონზე არ იმუშავა: გამოიყენება OpenGL ES", "Vulkan šajā tālrunī nedarbojās: tiek izmantots OpenGL ES" },
     };
 
     /** German and Spanish: { English, German, Spanish }. */
@@ -988,6 +1004,14 @@ final class Tr {
         { "No text files of the game in this folder: choose the folder with HpMenu, HpDialog... in the game's language", "Keine Spieltexte in diesem Ordner: wähle den Ordner mit HpMenu, HpDialog... in der gewünschten Sprache", "No hay textos del juego en esta carpeta: elige la carpeta con HpMenu, HpDialog... en el idioma deseado" },
         { "Vibration", "Vibration", "Vibración" },
         { "Buttons, hits and hard landings", "Tasten, Treffer und harte Landungen", "Botones, golpes y aterrizajes fuertes" },
+        { "this is not a PlayStation disc image, or the copy is damaged", "das ist kein PlayStation-Disc-Abbild, oder die Kopie ist beschädigt", "no es una imagen de disco de PlayStation, o la copia está dañada" },
+        { "the .bin that belongs to this .cue is missing: copy it into the same folder", "die .bin zu dieser .cue fehlt: kopiere sie in denselben Ordner", "falta el .bin de este .cue: cópialo en la misma carpeta" },
+        { "this is a PlayStation 2 disc: play it on the PS2 tab", "das ist eine PlayStation-2-Disc: spiele sie im Tab PS2", "es un disco de PlayStation 2: juégalo en la pestaña PS2" },
+        { "this kind of .iso leaves out the game's music and videos: use a BIN/CUE or CHD copy of the disc", "in dieser Art .iso fehlen Musik und Videos des Spiels: nimm eine BIN/CUE- oder CHD-Kopie der Disc", "este tipo de .iso no incluye la música ni los vídeos del juego: usa una copia BIN/CUE o CHD del disco" },
+        { "Starting the game. The first start can take a few minutes.", "Das Spiel startet. Der erste Start kann einige Minuten dauern.", "Iniciando el juego. El primer inicio puede tardar unos minutos." },
+        { "Still no picture. A slow phone can need several minutes; if nothing changes, restart with OpenGL ES.", "Noch kein Bild. Ein langsames Handy kann mehrere Minuten brauchen; wenn sich nichts ändert, starte mit OpenGL ES neu.", "Aún no hay imagen. Un teléfono lento puede necesitar varios minutos; si nada cambia, reinicia con OpenGL ES." },
+        { "Restart with OpenGL ES", "Mit OpenGL ES neu starten", "Reiniciar con OpenGL ES" },
+        { "Vulkan did not work on this phone: using OpenGL ES", "Vulkan lief auf diesem Handy nicht: OpenGL ES wird verwendet", "Vulkan no funcionó en este teléfono: se usa OpenGL ES" },
     };
 
     /** Brazilian and European Portuguese: { English, pt-BR, pt-PT }. */
@@ -1293,6 +1317,14 @@ final class Tr {
         { "No text files of the game in this folder: choose the folder with HpMenu, HpDialog... in the game's language", "Nenhum arquivo de texto do jogo nesta pasta: escolha a pasta com HpMenu, HpDialog... no idioma do jogo", "Nenhum ficheiro de texto do jogo nesta pasta: escolha a pasta com HpMenu, HpDialog... no idioma do jogo" },
         { "Vibration", "Vibração", "Vibração" },
         { "Buttons, hits and hard landings", "Botões, golpes e quedas fortes", "Botões, golpes e quedas fortes" },
+        { "this is not a PlayStation disc image, or the copy is damaged", "isto não é uma imagem de disco de PlayStation, ou a cópia está danificada", "isto não é uma imagem de disco de PlayStation, ou a cópia está danificada" },
+        { "the .bin that belongs to this .cue is missing: copy it into the same folder", "falta o .bin deste .cue: copie-o para a mesma pasta", "falta o .bin deste .cue: copie-o para a mesma pasta" },
+        { "this is a PlayStation 2 disc: play it on the PS2 tab", "este é um disco de PlayStation 2: jogue-o na aba PS2", "este é um disco de PlayStation 2: jogue-o no separador PS2" },
+        { "this kind of .iso leaves out the game's music and videos: use a BIN/CUE or CHD copy of the disc", "este tipo de .iso não traz a música nem os vídeos do jogo: use uma cópia BIN/CUE ou CHD do disco", "este tipo de .iso não traz a música nem os vídeos do jogo: use uma cópia BIN/CUE ou CHD do disco" },
+        { "Starting the game. The first start can take a few minutes.", "Iniciando o jogo. O primeiro início pode levar alguns minutos.", "A iniciar o jogo. O primeiro arranque pode demorar alguns minutos." },
+        { "Still no picture. A slow phone can need several minutes; if nothing changes, restart with OpenGL ES.", "Ainda sem imagem. Um celular lento pode precisar de vários minutos; se nada mudar, reinicie com OpenGL ES.", "Ainda sem imagem. Um telemóvel lento pode precisar de vários minutos; se nada mudar, reinicie com OpenGL ES." },
+        { "Restart with OpenGL ES", "Reiniciar com OpenGL ES", "Reiniciar com OpenGL ES" },
+        { "Vulkan did not work on this phone: using OpenGL ES", "O Vulkan não funcionou neste celular: usando OpenGL ES", "O Vulkan não funcionou neste telemóvel: a usar OpenGL ES" },
     };
 
     /** Slovenian: { English, Slovenian }. */
@@ -1598,6 +1630,14 @@ final class Tr {
         { "No text files of the game in this folder: choose the folder with HpMenu, HpDialog... in the game's language", "V tej mapi ni besedilnih datotek igre: izberi mapo s HpMenu, HpDialog... v jeziku igre" },
         { "Vibration", "Vibriranje" },
         { "Buttons, hits and hard landings", "Gumbi, zadetki in trdi pristanki" },
+        { "this is not a PlayStation disc image, or the copy is damaged", "to ni slika diska PlayStation ali pa je kopija poškodovana" },
+        { "the .bin that belongs to this .cue is missing: copy it into the same folder", "manjka .bin, ki spada k temu .cue: kopiraj ga v isto mapo" },
+        { "this is a PlayStation 2 disc: play it on the PS2 tab", "to je disk za PlayStation 2: zaženi ga na zavihku PS2" },
+        { "this kind of .iso leaves out the game's music and videos: use a BIN/CUE or CHD copy of the disc", "takšen .iso ne vsebuje glasbe in videov igre: uporabi kopijo diska BIN/CUE ali CHD" },
+        { "Starting the game. The first start can take a few minutes.", "Igra se zaganja. Prvi zagon lahko traja nekaj minut." },
+        { "Still no picture. A slow phone can need several minutes; if nothing changes, restart with OpenGL ES.", "Slike še vedno ni. Počasen telefon lahko potrebuje več minut; če se nič ne spremeni, znova zaženi z OpenGL ES." },
+        { "Restart with OpenGL ES", "Znova zaženi z OpenGL ES" },
+        { "Vulkan did not work on this phone: using OpenGL ES", "Vulkan na tem telefonu ni deloval: uporablja se OpenGL ES" },
     };
 
     /** French: { English, French }. */
@@ -1903,5 +1943,13 @@ final class Tr {
         { "No text files of the game in this folder: choose the folder with HpMenu, HpDialog... in the game's language", "Aucun fichier texte du jeu dans ce dossier : choisissez le dossier contenant HpMenu, HpDialog... dans la langue du jeu" },
         { "Vibration", "Vibration" },
         { "Buttons, hits and hard landings", "Boutons, coups et atterrissages brutaux" },
+        { "this is not a PlayStation disc image, or the copy is damaged", "ce n'est pas une image de disque PlayStation, ou la copie est endommagée" },
+        { "the .bin that belongs to this .cue is missing: copy it into the same folder", "le .bin de ce .cue est absent : copiez-le dans le même dossier" },
+        { "this is a PlayStation 2 disc: play it on the PS2 tab", "c'est un disque PlayStation 2 : lancez-le dans l'onglet PS2" },
+        { "this kind of .iso leaves out the game's music and videos: use a BIN/CUE or CHD copy of the disc", "ce type d'.iso ne contient ni la musique ni les vidéos du jeu : utilisez une copie BIN/CUE ou CHD du disque" },
+        { "Starting the game. The first start can take a few minutes.", "Lancement du jeu. Le premier démarrage peut prendre quelques minutes." },
+        { "Still no picture. A slow phone can need several minutes; if nothing changes, restart with OpenGL ES.", "Toujours pas d'image. Un téléphone lent peut avoir besoin de plusieurs minutes ; si rien ne change, redémarrez avec OpenGL ES." },
+        { "Restart with OpenGL ES", "Redémarrer avec OpenGL ES" },
+        { "Vulkan did not work on this phone: using OpenGL ES", "Vulkan n'a pas fonctionné sur ce téléphone : OpenGL ES est utilisé" },
     };
 }

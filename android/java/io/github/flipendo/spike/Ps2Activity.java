@@ -161,6 +161,7 @@ public class Ps2Activity extends SDLActivity {
         gameDir.mkdirs();
         progressFile = new File(cacheDir, "prebuild.progress");
         progressFile.delete();
+        if (!prepare) leaveCrashedVulkan();
         exportEnvironment();
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -186,6 +187,7 @@ public class Ps2Activity extends SDLActivity {
             fp.setMargins(m * 4, m, 0, 0);
             mLayout.addView(fpsView, fp);
             setShowFps(play.getBoolean("fps", false));
+            showStarting();
             askForPerformance();
         }
     }
@@ -201,7 +203,9 @@ public class Ps2Activity extends SDLActivity {
             {"TMPDIR", getCacheDir().getPath()},
             {"PS2_RENDERER", "hw"},
             {"PS2_SCALE", "1"},
-            {"PS2_GPU_BACKEND", play.getBoolean("gles", false) ? "gl" : "vulkan"},      // measured on the phone (Mali-G615) with HP2: Vulkan is as fast as GL and uses far less of the processor
+            // measured on the phone (Mali-G615) with HP2: Vulkan is as fast as GL and uses far less of the processor. Empty is Vulkan too, but
+            // with OpenGL ES after it when Vulkan cannot start; "vulkan" would leave only the software renderer then (gpu.cpp, init)
+            {"PS2_GPU_BACKEND", play.getBoolean("gles", false) ? "gl" : ""},
             {"PS2_FRAME_LATENCY", "3"},         // pictures in flight in the swap chain: 32 fps against 26 with the default in the heaviest scene
             {"PS2_DISPLAY_MODE", String.valueOf(play.getInt("display", 0))},
             // the renderer's pipelines a game needed are listed here and made at the next start, not in the middle of play (each costs the phone's driver tens of ms)
@@ -261,6 +265,92 @@ public class Ps2Activity extends SDLActivity {
             android.util.Log.e("flipendo", "PS2 environment: " + e);
         }
     }
+
+    // ---- until the first picture ------------------------------------------------------------------------------------
+
+    /** Set while a start with Vulkan has shown no picture yet: when it began (currentTimeMillis). */
+    private static final String PREF_VULKAN_SINCE = "vulkanSince";
+    private static final long NO_PICTURE_MS = 90_000;
+    private LinearLayout starting;
+    private TextView startingText, startingGles;
+    private long startingSince;
+
+    /** The last start with Vulkan crashed in native code before its first picture: this one, and the later ones, use OpenGL ES. */
+    private void leaveCrashedVulkan() {
+        long since = play.getLong(PREF_VULKAN_SINCE, 0);
+        boolean crashed = false;
+        if (since != 0 && !gles() && android.os.Build.VERSION.SDK_INT >= 30) {
+            android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
+            for (android.app.ApplicationExitInfo info : am.getHistoricalProcessExitReasons(getPackageName(), 0, 8)) {
+                if (info.getTimestamp() >= since && info.getProcessName().endsWith(":ps2")
+                        && info.getReason() == android.app.ApplicationExitInfo.REASON_CRASH_NATIVE) crashed = true;
+            }
+        }
+        android.content.SharedPreferences.Editor ed = play.edit();
+        if (crashed) {
+            ed.putBoolean("gles", true);
+            android.widget.Toast.makeText(this, tr("Vulkan did not work on this phone: using OpenGL ES"), android.widget.Toast.LENGTH_LONG).show();
+        }
+        if (crashed || gles()) ed.remove(PREF_VULKAN_SINCE);
+        else ed.putLong(PREF_VULKAN_SINCE, System.currentTimeMillis());
+        ed.commit(); // the process may be gone at any moment
+    }
+
+    /** A black screen says nothing: until the game shows pictures, a line says that it is starting, and later offers the other renderer. */
+    private void showStarting() {
+        int dp = (int) getResources().getDisplayMetrics().density;
+        starting = new LinearLayout(this);
+        starting.setOrientation(LinearLayout.VERTICAL);
+        starting.setGravity(Gravity.CENTER);
+        startingText = new TextView(this);
+        startingText.setText(tr("Starting the game. The first start can take a few minutes."));
+        startingText.setTextColor(0xFFBBBBBB);
+        startingText.setTextSize(15);
+        startingText.setGravity(Gravity.CENTER);
+        starting.addView(startingText);
+        startingGles = new TextView(this);
+        startingGles.setText(tr("Restart with OpenGL ES"));
+        startingGles.setTextColor(Color.WHITE);
+        startingGles.setTextSize(15);
+        startingGles.setPadding(24 * dp, 12 * dp, 24 * dp, 12 * dp);
+        startingGles.setBackgroundColor(0xFF333A66);
+        startingGles.setVisibility(android.view.View.GONE);
+        startingGles.setOnClickListener(new android.view.View.OnClickListener() {
+            @Override public void onClick(android.view.View v) { if (!gles()) switchRenderer(); }
+        });
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        bp.topMargin = 16 * dp;
+        starting.addView(startingGles, bp);
+        // above the middle, between the two halves of the pad, which stays usable
+        RelativeLayout.LayoutParams lp = new RelativeLayout.LayoutParams((int) (screenSize()[0] * 0.44f), ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.addRule(RelativeLayout.CENTER_IN_PARENT);
+        mLayout.addView(starting, lp);
+        startingSince = android.os.SystemClock.uptimeMillis();
+        ui.postDelayed(startingTick, 500);
+    }
+
+    private final Runnable startingTick = new Runnable() {
+        @Override public void run() {
+            float fps = 0;
+            try {
+                fps = nativeFps()[0]; // set for the first time after a full second of pictures
+            } catch (UnsatisfiedLinkError ignored) {
+                // a runner without the counter: the line goes away with the time below
+                if (android.os.SystemClock.uptimeMillis() - startingSince > 5000) fps = 1;
+            }
+            if (fps > 0) {
+                mLayout.removeView(starting);
+                play.edit().remove(PREF_VULKAN_SINCE).apply();
+                return;
+            }
+            if (!gles() && startingGles.getVisibility() != android.view.View.VISIBLE
+                    && android.os.SystemClock.uptimeMillis() - startingSince > NO_PICTURE_MS) {
+                startingText.setText(tr("Still no picture. A slow phone can need several minutes; if nothing changes, restart with OpenGL ES."));
+                startingGles.setVisibility(android.view.View.VISIBLE);
+            }
+            ui.postDelayed(this, 500);
+        }
+    };
 
     // ---- prepare mode: the progress of the first translation --------------------------------------------------------
 

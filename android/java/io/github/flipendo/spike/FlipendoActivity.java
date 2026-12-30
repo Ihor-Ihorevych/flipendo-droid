@@ -1026,7 +1026,7 @@ public class FlipendoActivity extends SDLActivity {
         final String appVersion = LogReport.version(getContext()); // in the settings header
         private Boolean hp2Game;
 
-        /** Whether the running game is HP2 (its folder has System/Game.exe and no System/HP.exe). */
+        /** Whether the running game is HP2 (SetupActivity.isHp2Folder). */
         boolean isHp3Game() {
             return ((FlipendoActivity) getContext()).isHp3();
         }

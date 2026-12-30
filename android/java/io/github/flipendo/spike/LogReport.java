@@ -134,6 +134,7 @@ final class LogReport {
             String picked = context.getSharedPreferences("setup", Context.MODE_PRIVATE).getString(SetupActivity.PREF_GAME_DIR, null);
             String folder = gameFolder(game)
                     + (picked != null ? "\n\npicked folder: " + picked + "\n" + gameFolder(new File(picked)) : "\n\npicked folder: none\n");
+            if (!hp3) folder += "\n\n" + otherFolders(context);
             addText(zip, "game-folder.txt", folder);
             contents.add("game-folder.txt", folder.length());
             // HP1 and HP2 (the C++ engine) write in the app's config folder (AppPaths.config); a crash file only exists after a crash, the previous log after a second run
@@ -154,6 +155,7 @@ final class LogReport {
                 engineLog = AppPaths.configFile("flipendo.log").isFile();
                 addHp3(zip, context, null); // whatever HP3 left, for the developer
             }
+            addPs2(zip, context, contents);
             addText(zip, "report-contents.txt", contents.text.toString());
         }
         // read it back: a zip that cannot be opened is worse than none
@@ -360,6 +362,50 @@ final class LogReport {
             s.append(check).append(": ").append(f.isFile() ? f.length() + " bytes" : "missing").append('\n');
         }
         return s.toString();
+    }
+
+    /** HP2's folders with what is in System (how the game is recognised), and what lies in the PS1 and PS2 disc folders. */
+    private static String otherFolders(Context context) {
+        android.content.SharedPreferences p = context.getSharedPreferences("setup", Context.MODE_PRIVATE);
+        StringBuilder s = new StringBuilder();
+        java.util.Set<String> dirs = new java.util.LinkedHashSet<>();
+        dirs.add(AppPaths.gameDir("hp2"));
+        String picked = p.getString(SetupActivity.PREF_GAME_DIR_HP2, null);
+        if (picked != null) dirs.add(picked);
+        for (String dir : dirs) {
+            File found = GameFiles.find(true, new File(dir), 2);
+            s.append("HP2 folder: ").append(gameFolder(new File(dir))).append("recognised as HP2: ").append(found).append('\n');
+            File system = IniRepair.child(found != null ? found : new File(dir), "System");
+            s.append("in System: ").append(system == null ? "no such folder" : java.util.Arrays.toString(system.list())).append("\n\n");
+        }
+        for (String game : new String[] { "hp1", "hp2" }) {
+            File disc = Ps1Setup.resolveDisc(p.getString(Ps1Setup.PREF_DISC + game, null), p.getString(Ps1Setup.PREF_FOLDER + game, null), Ps1Setup.defaultDir(game));
+            s.append("PS1 ").append(game).append(" disc: ").append(disc);
+            File[] beside = disc == null ? Ps1Setup.defaultDir(game).listFiles() : disc.getParentFile().listFiles();
+            for (int i = 0; beside != null && i < Math.min(beside.length, 60); i++) {
+                s.append("\n    ").append(beside[i].getName()).append("  ").append(beside[i].length());
+            }
+            s.append("\n");
+        }
+        File ps2 = Ps2Setup.resolveDisc(p.getString(Ps2Setup.PREF_DISC + "hp2", null), p.getString(Ps2Setup.PREF_FOLDER + "hp2", null), Ps2Setup.defaultDir("hp2"));
+        s.append("PS2 hp2 disc: ").append(ps2).append(ps2 != null && ps2.isFile() ? "  " + ps2.length() : "").append('\n');
+        return s.toString();
+    }
+
+    /** The PS2 runner's newest logs (its graphics start-up is said there and nowhere else). */
+    private static void addPs2(ZipOutputStream zip, Context context, Contents contents) throws IOException {
+        List<File> logs = new java.util.ArrayList<>();
+        for (File dir : new File[] { new File(Ps2Setup.defaultDir("hp2"), "saves/logs"), new File(context.getFilesDir(), "ps2/" + Ps2Setup.GAMES[0][1] + "/game/logs") }) {
+            File[] files = dir.listFiles();
+            for (int i = 0; files != null && i < files.length; i++) if (files[i].isFile()) logs.add(files[i]);
+        }
+        java.util.Collections.sort(logs, new java.util.Comparator<File>() {
+            public int compare(File a, File b) { return Long.compare(b.lastModified(), a.lastModified()); }
+        });
+        for (int i = 0; i < Math.min(3, logs.size()); i++) {
+            addFile(zip, "ps2-" + (i + 1) + "-" + logs.get(i).getName(), logs.get(i));
+            contents.file("ps2-" + (i + 1) + "-" + logs.get(i).getName(), logs.get(i));
+        }
     }
 
     static String exitReason(int reason) {

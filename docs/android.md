@@ -10,7 +10,7 @@ game: nothing from it is in the APK.
 
 1. **Game data.** Copy the installed game folder (the one with `System/`, `Maps/`, `Textures/`, `Sounds/`, `Music/`,
    ...) to the phone, into the app's own folder `/sdcard/Android/data/io.github.flipendo.spike/files/`: `FlipendoHP/` (HP1),
-   `FlipendoHP2/` (HP2, recognised by `System/Game.exe`) or `FlipendoHP3/` (HP3). With the phone connected over USB debugging:
+   `FlipendoHP2/` (HP2, recognised by `System/Game.exe`, or by its packages `hgame.u` and `HPModels.u`) or `FlipendoHP3/` (HP3). With the phone connected over USB debugging:
    `adb push "C:\Games\HP\." /sdcard/Android/data/io.github.flipendo.spike/files/FlipendoHP/` (the US 1.0 disc version and the
    No-CD exe are recognised). A PC also sees that folder over USB file transfer (MTP). From Android 11 on, the phone's own file
    managers cannot open `Android/data`, and **uninstalling the app deletes these folders** (`adb install -r` and the in-app update keep them).
@@ -479,7 +479,7 @@ OpenGL ES 2.0 would be a new renderer (no integer attributes, uniform buffers, s
 
 One app, two games. The launcher (`SetupActivity`) has a **HP1 | HP2** switch; each game has its own folder
 (`<files>/FlipendoHP`, `<files>/FlipendoHP2`; preferences `gameDir`, `gameDir.hp2`), its own folder picker cards
-(HP2 is recognised by `System/Game.exe`, `isHp2Folder`) and its own saves. Settings, logs and the FPS limit work in both.
+(HP2 is recognised by `System/Game.exe` or its packages, `GameFiles.isGame`) and its own saves. Settings, logs and the FPS limit work in both.
 
 - **Saved game row (HP2):** *New game* and six slots with the level's picture (`System/Thumbnails/<map>.bmp`) and the
   time; the launcher writes the choice to `/sdcard/FlipendoHP/hp2_start.txt` (`new N` / `load N`), `HP2::OpenStartMenu`
