@@ -174,6 +174,8 @@ and things the game spawns (jelly beans) do not always follow Harry to the next 
 them) and music. Rough spots: there is no video, some menus lack widgets, and a few creatures and puzzles still need
 polishing. While you steer a rabbit or a dragon, an exit button ends it (the game's Enter key). It runs at 60 fps or more on a POCO F6. Report what you find.
 
+**New in 1.0.5**: Simplified Chinese (简体中文), for the launcher and all three games (our own translation; tell us where it reads wrong).
+
 **New in 1.0.4**: walking between the Entrance Hall, the Grand Staircase and the Grounds in Harry Potter 2 has no fade and hardly any wait, because the next place loads while you walk up to its door; tapping the screen no longer casts by accident, only the wand button does; in Harry Potter 3 the broom, the dragon and Buckbeak steer with the left stick too.
 
 **New in 1.0.3**: PS1 discs are checked before they start (an `.mdf` works without its `.mds`, a `.cue` finds a renamed `.bin`, and a copy that cannot work says why); Harry Potter 2 is found without its `Game.exe`; the PS2 game falls back to OpenGL ES and says that it is starting; the Play button is no longer stuck on "Add game files".

@@ -18,7 +18,7 @@ env:
   PS2_TOOLCHAIN_TAG: toolchain-llvm20.1.8-ndk28.2
   PS2_RUNNER_TAG: runner-a342becbc
   # The commit of https://github.com/Ihor-Ihorevych/r3paro (HP3's engine) in the APK. Raise it with every release that needs a newer one.
-  R3PARO_REF: 2dfc8619c93ab9d3d12b18c112d2049cc9d90dfc
+  R3PARO_REF: 2b5c3cc3dd02d2d2d105ea4481217e6dd5126301
 
 jobs:
   build:
