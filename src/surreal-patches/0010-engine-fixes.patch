@@ -890,20 +890,21 @@ index 1559ad63..e3e759f0 100644
  			{
  				std::string propertyNameStr;
 diff --git a/SurrealEngine/Package/IniFile.cpp b/SurrealEngine/Package/IniFile.cpp
-index 6aab46e1..528c3c61 100644
+index 6aab46e1..61de18a2 100644
 --- a/SurrealEngine/Package/IniFile.cpp
 +++ b/SurrealEngine/Package/IniFile.cpp
-@@ -3,6 +3,9 @@
+@@ -3,6 +3,10 @@
  #include "IniFile.h"
  #include "Utils/File.h"
  #include "Utils/Convert.h"
 +#include "Utils/UTF16.h"
 +#include "Engine.h"
++#include "KW.h"
 +#include "Utils/CommandLine.h"
  #include "MurmurHash3/MurmurHash3.h"
  #include <algorithm>
  
-@@ -18,9 +21,144 @@ static uint32_t HashIniString(const std::string& str)
+@@ -18,9 +22,148 @@ static uint32_t HashIniString(const std::string& str)
  	return hash;
  }
  
@@ -1005,9 +1006,13 @@ index 6aab46e1..528c3c61 100644
 +
 +// Text that stays 8-bit (a code point is a byte, UFont::ByteText): HP1's and HP2's texts on Android, and the Windows-1251
 +// translation with --cyrillic or --text-encoding (src/hp1/HP1Cyrillic.cpp). Its bytes are drawn as they are, so they must not be decoded.
++// Not with --text-encoding=utf8 (Chinese): that text is UTF-8 like everywhere else in the engine.
 +static bool TextStays8Bit()
 +{
 +	if (!engine || !engine->LaunchInfo.IsKnowWonder())
++		return false;
++	KW::TextEncoding encoding = KW::TextEncoding::Cp1251;
++	if (commandline && KW::ParseTextEncoding(commandline->GetArg("", "--text-encoding"), encoding) && encoding == KW::TextEncoding::Utf8)
 +		return false;
 +#ifdef __ANDROID__
 +	return true;
@@ -1026,7 +1031,7 @@ index 6aab46e1..528c3c61 100644
 +	{
 +#ifdef __ANDROID__
 +		// On Android the texts of both games stay 8-bit (Windows-1251): their Cyrillic is drawn per byte (src/hp1/HP1Cyrillic.cpp)
-+		if (engine && engine->LaunchInfo.IsKnowWonder())
++		if (TextStays8Bit())
 +			return NarrowUtf16(text);
 +#endif
 +		std::wstring wtext;
@@ -1049,7 +1054,7 @@ index 6aab46e1..528c3c61 100644
  	size_t pos = 0;
  	std::string line;
  	std::string sectionName;
-@@ -303,18 +441,11 @@ void IniFile::UpdateFile(const std::string& filename)
+@@ -303,18 +446,11 @@ void IniFile::UpdateFile(const std::string& filename)
  				std::string key_without_brackets = key; // Will differ from key if the said key contains brackets
  				std::string value_from_file = line.substr(equal_pos + 1);
  
@@ -1102,7 +1107,7 @@ index 1c5144c4..9825a51a 100644
  				Exception::Throw("ObjectStream::ReadString: Invalid size in " + package->GetPackageName().ToString());
  			Array<char> s;
 diff --git a/SurrealEngine/Package/Package.cpp b/SurrealEngine/Package/Package.cpp
-index 78b0a27..fbcb4e8 100644
+index 78b0a27d..fbcb4e88 100644
 --- a/SurrealEngine/Package/Package.cpp
 +++ b/SurrealEngine/Package/Package.cpp
 @@ -5,8 +5,11 @@
@@ -1212,6 +1217,19 @@ index b8bfdb51..39e8a6cc 100644
  			byte |= (1 << 7);
  		WriteUInt8(byte);
  	}
+diff --git a/SurrealEngine/Packages/Core/Properties/UArrayProperty.cpp b/SurrealEngine/Packages/Core/Properties/UArrayProperty.cpp
+index 74323f97..87f56ff2 100644
+--- a/SurrealEngine/Packages/Core/Properties/UArrayProperty.cpp
++++ b/SurrealEngine/Packages/Core/Properties/UArrayProperty.cpp
+@@ -11,6 +11,8 @@ void UArrayProperty::Load(ObjectStream* stream)
+ {
+ 	UProperty::Load(stream);
+ 	Inner = stream->ReadObject<UProperty>();
++	if (Inner)
++		Inner->LoadNow(); // values are read through it: an inner struct property that isn't loaded has no Struct
+ }
+ 
+ void UArrayProperty::Save(PackageStreamWriter* stream)
 diff --git a/SurrealEngine/Packages/Core/Properties/UProperty.h b/SurrealEngine/Packages/Core/Properties/UProperty.h
 index 355f97f3..e56e03cf 100644
 --- a/SurrealEngine/Packages/Core/Properties/UProperty.h
@@ -1543,7 +1561,7 @@ index c6fb1957..6b7b1c73 100644
  		ReadToken(stream, depth);
  	}
 diff --git a/SurrealEngine/Packages/Engine/Resources/UFont.cpp b/SurrealEngine/Packages/Engine/Resources/UFont.cpp
-index 47d655d1..474cfd09 100644
+index 47d655d1..b2041b64 100644
 --- a/SurrealEngine/Packages/Engine/Resources/UFont.cpp
 +++ b/SurrealEngine/Packages/Engine/Resources/UFont.cpp
 @@ -2,6 +2,7 @@
@@ -1592,14 +1610,14 @@ index 47d655d1..474cfd09 100644
  }
  
 -FontGlyph UFont::GetGlyph(char c) const
-+FontGlyph (*UFont::ExtraGlyph)(const UFont* font, unsigned char c) = nullptr;
++FontGlyph (*UFont::ExtraGlyph)(const UFont* font, uint32_t c) = nullptr;
 +bool UFont::ByteText = false;
 +
 +FontGlyph UFont::GetGlyph(uint32_t c) const
  {
-+	if (ExtraGlyph && c < 256)
++	if (ExtraGlyph)
 +	{
-+		FontGlyph extra = ExtraGlyph(this, (unsigned char)c);
++		FontGlyph extra = ExtraGlyph(this, c);
 +		if (extra.Texture)
 +			return extra;
 +	}
@@ -1661,10 +1679,31 @@ index 47d655d1..474cfd09 100644
 +	native = true;
 +}
 diff --git a/SurrealEngine/Packages/Engine/Resources/UFont.h b/SurrealEngine/Packages/Engine/Resources/UFont.h
-index 998435b4..add5ee5d 100644
+index 998435b4..1c276bf2 100644
 --- a/SurrealEngine/Packages/Engine/Resources/UFont.h
 +++ b/SurrealEngine/Packages/Engine/Resources/UFont.h
-@@ -41,11 +41,32 @@ public:
+@@ -24,13 +24,19 @@ class FontGlyph
+ {
+ public:
+ 	FontGlyph() = default;
+-	FontGlyph(UTexture* texture, const FontCharacter& c) : Texture(texture), StartU(c.StartU), StartV(c.StartV), USize(c.USize), VSize(c.VSize) {}
++	FontGlyph(UTexture* texture, const FontCharacter& c) : Texture(texture), StartU(c.StartU), StartV(c.StartV), USize(c.USize), VSize(c.VSize), TexUSize(c.USize), TexVSize(c.VSize) {}
+ 
+ 	UTexture* Texture = nullptr;
+ 	int StartU = 0;
+ 	int StartV = 0;
+ 	int USize = 0;
+ 	int VSize = 0;
++
++	// Size in the texture: an ExtraGlyph can have more detail than one texel per canvas unit
++	int TexUSize = 0;
++	int TexVSize = 0;
++	// An ExtraGlyph whose texture is anti-aliased (premultiplied alpha), not masked like the game's fonts
++	bool Smooth = false;
+ };
+ 
+ class UFont : public UTexture
+@@ -41,11 +47,32 @@ public:
  	void Load(ObjectStream* stream) override;
  	void Save(PackageStreamWriter* stream) override;
  
@@ -1674,9 +1713,9 @@ index 998435b4..add5ee5d 100644
 +
 +	static std::u32string Codepoints(const std::string& text);
 +
-+	// Glyphs a font lacks, from elsewhere (HP1's Cyrillic text draws them from a TrueType font): consulted first when set, an
-+	// empty glyph (no texture) means the font's own. Only for code points below 256.
-+	static FontGlyph (*ExtraGlyph)(const UFont* font, unsigned char c);
++	// Glyphs a font lacks, from elsewhere (HP1's and HP2's Cyrillic and Chinese texts draw them from a TrueType font): consulted
++	// first when set, an empty glyph (no texture) means the font's own.
++	static FontGlyph (*ExtraGlyph)(const UFont* font, uint32_t c);
 +	// Text is 8-bit (Windows-1251) instead of UTF-8: Codepoints() then takes every byte as a code point
 +	static bool ByteText;
 +
@@ -2400,16 +2439,3 @@ index d302a401..95a234af 100644
  	size_t StatementIndex = 0;
  	LatentRunState LatentState = LatentRunState::Continue;
  	Array<std::unique_ptr<Iterator>> Iterators;
-diff --git a/SurrealEngine/Packages/Core/Properties/UArrayProperty.cpp b/SurrealEngine/Packages/Core/Properties/UArrayProperty.cpp
-index 74323f97..87f56ff2 100644
---- a/SurrealEngine/Packages/Core/Properties/UArrayProperty.cpp
-+++ b/SurrealEngine/Packages/Core/Properties/UArrayProperty.cpp
-@@ -11,6 +11,8 @@ void UArrayProperty::Load(ObjectStream* stream)
- {
- 	UProperty::Load(stream);
- 	Inner = stream->ReadObject<UProperty>();
-+	if (Inner)
-+		Inner->LoadNow(); // values are read through it: an inner struct property that isn't loaded has no Struct
- }
- 
- void UArrayProperty::Save(PackageStreamWriter* stream)

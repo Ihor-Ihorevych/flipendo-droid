@@ -4203,12 +4203,12 @@ public class SetupActivity extends Activity {
         { "rsl", "Слобожанський (текст)" }, { "ukr", "Українська (текст)" }, { "bel", "Беларуская (текст)" }, { "ger", "Deutsch (Text)" },
         { "est", "Español (texto)" }, { "ptb", "Português (Brasil) (texto)" }, { "ptp", "Português (Portugal) (texto)" },
         { "lav", "Latviešu (teksts)" }, { "geo", "ქართული (ტექსტი)" }, { "slv", "Slovenščina (besedilo)" },
-        { "fre", "Français (texte)" },
+        { "fre", "Français (texte)" }, { "zhs", "简体中文（文本）" },
     };
     // the launcher's language (Tr.CODES) -> the code of the translation of the games' texts
     private static final String[][] TEXT_OF_LAUNCHER = {
         { "ru", "rsl" }, { "uk", "ukr" }, { "be", "bel" }, { "de", "ger" }, { "es", "est" }, { "pt-BR", "ptb" }, { "pt-PT", "ptp" },
-        { "lv", "lav" }, { "ka", "geo" }, { "sl", "slv" }, { "fr", "fre" },
+        { "lv", "lav" }, { "ka", "geo" }, { "sl", "slv" }, { "fr", "fre" }, { "zh-CN", "zhs" },
     };
 
     /** Whether a language id is one of the text translations (the old Russian one, or one made for the launcher's languages). */
@@ -4217,9 +4217,9 @@ public class SetupActivity extends Activity {
     }
 
     /**
-     * The single-byte encoding of a translation whose letters the games' fonts lack (the game then draws those bytes with the glyphs
-     * of Noto Sans, HP1Cyrillic.cpp, --text-encoding=): "cp1251" (Cyrillic), "cp1257" (Latvian), "cp1250" (Slovenian), "geo" (Georgian); null for the
-     * Latin-1 languages, whose letters the fonts have.
+     * The encoding of a translation whose letters the games' fonts lack (the game then draws those bytes with the glyphs
+     * of Noto Sans, HP1Cyrillic.cpp, --text-encoding=): "cp1251" (Cyrillic), "cp1257" (Latvian), "cp1250" (Slovenian), "geo" (Georgian),
+     * "utf8" (Chinese, the only one that is not single-byte); null for the Latin-1 languages, whose letters the fonts have.
      */
     static String textEncoding(String code) {
         if (TEXT_LANG.equals(code) || "text-rsl".equals(code) || "text-ukr".equals(code) || "text-bel".equals(code)) {
@@ -4230,6 +4230,9 @@ public class SetupActivity extends Activity {
         }
         if ("text-slv".equals(code)) {
             return "cp1250";
+        }
+        if ("text-zhs".equals(code)) {
+            return "utf8";
         }
         return "text-geo".equals(code) ? "geo" : null;
     }
@@ -4535,53 +4538,6 @@ public class SetupActivity extends Activity {
         return bytes.toByteArray();
     }
 
-    /**
-     * The translated .int file with the original's lines it lacks added at its end (under their sections), so a key the
-     * translation doesn't have shows the English text instead of an error. Both are single-byte text.
-     */
-    static byte[] mergeIni(byte[] translated, byte[] original) throws IOException {
-        if (original == null) {
-            return translated;
-        }
-        java.nio.charset.Charset latin = java.nio.charset.StandardCharsets.ISO_8859_1;
-        java.util.Set<String> have = new java.util.HashSet<>();
-        String section = "";
-        for (String line : new String(translated, latin).split("\r?\n")) {
-            String t = line.trim();
-            if (t.startsWith("[") && t.endsWith("]")) {
-                section = t.toLowerCase();
-            } else if (t.indexOf('=') > 0) {
-                have.add(section + "|" + t.substring(0, t.indexOf('=')).trim().toLowerCase());
-            }
-        }
-        java.util.LinkedHashMap<String, StringBuilder> missing = new java.util.LinkedHashMap<>();
-        section = "";
-        String header = "";
-        for (String line : new String(original, latin).split("\r?\n")) {
-            String t = line.trim();
-            if (t.startsWith("[") && t.endsWith("]")) {
-                section = t.toLowerCase();
-                header = t;
-            } else if (t.indexOf('=') > 0 && !have.contains(section + "|" + t.substring(0, t.indexOf('=')).trim().toLowerCase())) {
-                StringBuilder lines = missing.get(header);
-                if (lines == null) {
-                    lines = new StringBuilder();
-                    missing.put(header, lines);
-                }
-                lines.append(line).append("\r\n");
-            }
-        }
-        if (missing.isEmpty()) {
-            return translated;
-        }
-        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-        out.write(translated);
-        for (java.util.Map.Entry<String, StringBuilder> e : missing.entrySet()) {
-            out.write(("\r\n" + e.getKey() + "\r\n" + e.getValue()).getBytes(latin));
-        }
-        return out.toByteArray();
-    }
-
     /** Puts the text translation into the game folder's System folder, keeping the originals it replaces. */
     private void applyTextTranslation(File gameDir, String code) throws IOException {
         applyTextTranslation(gameDir, code, "hp1", "int");
@@ -4619,7 +4575,7 @@ public class SetupActivity extends Activity {
             }
             File temp = new File(target.getPath() + ".part");
             try (OutputStream os = new FileOutputStream(temp)) {
-                os.write(mergeIni(translated, original));
+                os.write(IniRepair.merge(translated, original));
             }
             if (target.exists()) {
                 target.delete();

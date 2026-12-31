@@ -4,7 +4,7 @@
   tools/texts/langmix.py hp1 ger [est ptb ...]
 
 Scores every line of android/lang/<game>/<code>/*.txt with the commonest function words of ger, est, ptb, ptp and English and reports a
-line when another language scores clearly higher than the file's own. Cyrillic files are checked for Latin-only lines.
+line when another language scores clearly higher than the file's own. Cyrillic and Chinese files are checked for Latin-only lines.
 """
 import re
 import sys
@@ -41,6 +41,11 @@ def main():
                     if len(v) > 25 and not re.search(r"[Ѐ-ӿ]", v):
                         bad += 1
                         print("%s/%s %s: no Cyrillic: %s" % (code, f.name, k, v[:60]))
+                    continue
+                if code == "zhs":
+                    if len(v) > 25 and not re.search(r"[\u4e00-\u9fff]", v):
+                        bad += 1
+                        print("%s/%s %s: no Chinese: %s" % (code, f.name, k, v[:60]))
                     continue
                 if code not in WORDS or len(v) < 25:
                     continue

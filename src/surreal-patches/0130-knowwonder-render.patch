@@ -233,7 +233,7 @@ index 3b522523..80f6309e 100644
  		FontGlyph glyph = Font->GetGlyph(c);
  		x += glyph.USize;
 diff --git a/SurrealEngine/Render/RenderCanvas.cpp b/SurrealEngine/Render/RenderCanvas.cpp
-index 56d705f..520cad0 100644
+index 56d705f2..2691f515 100644
 --- a/SurrealEngine/Render/RenderCanvas.cpp
 +++ b/SurrealEngine/Render/RenderCanvas.cpp
 @@ -8,6 +8,7 @@
@@ -353,8 +353,39 @@ index 56d705f..520cad0 100644
  	frame.FX = (float)X * Canvas.uiscale;
  	frame.FY = (float)Y * Canvas.uiscale;
  	frame.FX2 = frame.FX * 0.5f;
-@@ -263,9 +304,10 @@ Array<std::string> RenderSubsystem::FindTextBlocks(const std::string& text)
+@@ -254,18 +295,40 @@ Array<std::string> RenderSubsystem::FindTextBlocks(const std::string& text)
+ 		else
+ 		{
+ 			size_t end = std::min(text.find_first_of(" \n", pos + 1), text.size());
+-			textBlocks.push_back(text.substr(pos, end - pos));
++			if (engine->LaunchInfo.IsKnowWonder() && !UFont::ByteText) // Chinese text has no spaces to break a line at
++			{
++				for (const std::string& piece : KW::SplitWideText(text.substr(pos, end - pos)))
++					textBlocks.push_back(piece);
++			}
++			else
++			{
++				textBlocks.push_back(text.substr(pos, end - pos));
++			}
+ 			pos = end;
+ 		}
+ 	}
+ 	return textBlocks;
+ }
  
++// An anti-aliased glyph (UFont::ExtraGlyph) blends by its alpha instead of the masked drawing of the game's font textures;
++// additive and modulated text stays that. Glyphs are added to such a texture while the game runs.
++static void SetGlyphStyle(const FontGlyph& glyph, TextureInfo& texinfo, vec4& color, uint32_t& polyflags)
++{
++	texinfo.bRealtimeChanged = glyph.Texture->TextureModified;
++	glyph.Texture->TextureModified = false;
++	if (glyph.Smooth && !(polyflags & (PF_Translucent | PF_Modulated)))
++	{
++		polyflags = PF_Highlighted;
++		color.a = 1.0f;
++	}
++}
++
  void RenderSubsystem::DrawTextBlockRange(float x, float y, const Array<std::string>& textBlocks, size_t start, size_t end, UFont* font, vec4 color, uint32_t polyflags, float spaceX)
  {
 +	if (!font) return; // script can draw text with Canvas.Font == None (debug mode HUD)
@@ -365,7 +396,24 @@ index 56d705f..520cad0 100644
  		{
  			FontGlyph glyph = font->GetGlyph(c);
  
-@@ -299,6 +341,24 @@ void RenderSubsystem::DrawTextBlockRange(float x, float y, const Array<std::stri
+@@ -287,10 +350,13 @@ void RenderSubsystem::DrawTextBlockRange(float x, float y, const Array<std::stri
+ 			int height = glyph.VSize;
+ 			float StartU = (float)glyph.StartU;
+ 			float StartV = (float)glyph.StartV;
+-			float USize = (float)glyph.USize;
+-			float VSize = (float)glyph.VSize;
++			float USize = (float)glyph.TexUSize;
++			float VSize = (float)glyph.TexVSize;
+ 
+-			Device->DrawTile(&Canvas.Frame, texinfo, x * Canvas.uiscale, y * Canvas.uiscale, (float)width * Canvas.uiscale, (float)height * Canvas.uiscale, StartU, StartV, USize, VSize, 1.0f, color, vec4(0.0f), polyflags);
++			vec4 glyphColor = color;
++			uint32_t glyphFlags = polyflags;
++			SetGlyphStyle(glyph, texinfo, glyphColor, glyphFlags);
++			Device->DrawTile(&Canvas.Frame, texinfo, x * Canvas.uiscale, y * Canvas.uiscale, (float)width * Canvas.uiscale, (float)height * Canvas.uiscale, StartU, StartV, USize, VSize, 1.0f, glyphColor, vec4(0.0f), glyphFlags);
+ 
+ 			x += width + spaceX;
+ 		}
+@@ -299,6 +365,24 @@ void RenderSubsystem::DrawTextBlockRange(float x, float y, const Array<std::stri
  
  void RenderSubsystem::DrawText(UFont* font, vec4 color, float orgX, float orgY, float& curX, float& curY, float& curXL, float& curYL, bool newlineAtEnd, const std::string& text, uint32_t polyflags, bool center, float spaceX, float spaceY, float clipX, float clipY, bool noDraw)
  {
@@ -390,7 +438,7 @@ index 56d705f..520cad0 100644
  	float totalWidth = 0.0f;
  	float totalHeight = 0.0f;
  
-@@ -312,17 +372,14 @@ void RenderSubsystem::DrawText(UFont* font, vec4 color, float orgX, float orgY,
+@@ -312,17 +396,14 @@ void RenderSubsystem::DrawText(UFont* font, vec4 color, float orgX, float orgY,
  		{
  			if (pos != lineBegin)
  			{
@@ -410,7 +458,7 @@ index 56d705f..520cad0 100644
  			lineBegin = pos + 1;
  			lineWidth = 0.0f;
  			lineHeight = 0.0f;
-@@ -332,13 +389,10 @@ void RenderSubsystem::DrawText(UFont* font, vec4 color, float orgX, float orgY,
+@@ -332,13 +413,10 @@ void RenderSubsystem::DrawText(UFont* font, vec4 color, float orgX, float orgY,
  			vec2 blockSize = GetTextSize(font, textBlocks[pos], spaceX, spaceY);
  			if (lineWidth + blockSize.x > clipX)
  			{
@@ -426,7 +474,7 @@ index 56d705f..520cad0 100644
  				curY += lineHeight;
  				totalHeight += lineHeight;
  				totalWidth = std::max(totalWidth, lineWidth);
-@@ -367,16 +421,16 @@ void RenderSubsystem::DrawText(UFont* font, vec4 color, float orgX, float orgY,
+@@ -367,16 +445,16 @@ void RenderSubsystem::DrawText(UFont* font, vec4 color, float orgX, float orgY,
  
  	if (lineBegin < textBlocks.size())
  	{
@@ -448,7 +496,7 @@ index 56d705f..520cad0 100644
  
  	curXL = std::max(curXL, totalWidth);
  	curYL = std::max(curYL, totalHeight);
-@@ -392,6 +446,12 @@ void RenderSubsystem::DrawText(UFont* font, vec4 color, float orgX, float orgY,
+@@ -392,6 +470,12 @@ void RenderSubsystem::DrawText(UFont* font, vec4 color, float orgX, float orgY,
  
  void RenderSubsystem::DrawTextClipped(UFont* font, vec4 color, float orgX, float orgY, float curX, float curY, const std::string& text, uint32_t polyflags, bool checkHotKey, float clipX, float clipY, bool center)
  {
@@ -461,7 +509,7 @@ index 56d705f..520cad0 100644
  	FontGlyph uglyph = font->GetGlyph('_');
  	int uwidth = uglyph.USize;
  	int uheight = uglyph.VSize;
-@@ -408,7 +468,7 @@ void RenderSubsystem::DrawTextClipped(UFont* font, vec4 color, float orgX, float
+@@ -408,7 +492,7 @@ void RenderSubsystem::DrawTextClipped(UFont* font, vec4 color, float orgX, float
  
  	bool foundAmpersand = false;
  	int maxY = 0;
@@ -470,16 +518,35 @@ index 56d705f..520cad0 100644
  	{
  		if (checkHotKey && c == '&' && !foundAmpersand)
  		{
-@@ -468,7 +528,7 @@ void RenderSubsystem::DrawTextClipped(UFont* font, vec4 color, float orgX, float
+@@ -434,8 +518,11 @@ void RenderSubsystem::DrawTextClipped(UFont* font, vec4 color, float orgX, float
+ 				texinfo.Palette = (TextureColor*)glyph.Texture->Palette()->Colors.data();
  
  			Rectf dest = Rectf::xywh(orgX + curX + centerX, orgY + curY, (float)glyph.USize, (float)glyph.VSize);
- 			Rectf src = Rectf::xywh((float)glyph.StartU, (float)glyph.StartV, (float)glyph.USize, (float)glyph.VSize);
+-			Rectf src = Rectf::xywh((float)glyph.StartU, (float)glyph.StartV, (float)glyph.USize, (float)glyph.VSize);
+-			DrawTile(texinfo, dest, src, clipBox, 1.0f, color, vec4(0.0f), polyflags);
++			Rectf src = Rectf::xywh((float)glyph.StartU, (float)glyph.StartV, (float)glyph.TexUSize, (float)glyph.TexVSize);
++			vec4 glyphColor = color;
++			uint32_t glyphFlags = polyflags;
++			SetGlyphStyle(glyph, texinfo, glyphColor, glyphFlags);
++			DrawTile(texinfo, dest, src, clipBox, 1.0f, glyphColor, vec4(0.0f), glyphFlags);
+ 
+ 			texinfo.CacheID = (uint64_t)(ptrdiff_t)uglyph.Texture;
+ 			texinfo.Texture = uglyph.Texture;
+@@ -467,8 +554,11 @@ void RenderSubsystem::DrawTextClipped(UFont* font, vec4 color, float orgX, float
+ 				texinfo.Palette = (TextureColor*)glyph.Texture->Palette()->Colors.data();
+ 
+ 			Rectf dest = Rectf::xywh(orgX + curX + centerX, orgY + curY, (float)glyph.USize, (float)glyph.VSize);
+-			Rectf src = Rectf::xywh((float)glyph.StartU, (float)glyph.StartV, (float)glyph.USize, (float)glyph.VSize);
 -			DrawTile(texinfo, dest, src, clipBox, 1.0f, color, vec4(0.0f), PF_Highlighted | PF_NoSmooth | PF_Masked);
-+			DrawTile(texinfo, dest, src, clipBox, 1.0f, color, vec4(0.0f), font->IsNative() ? polyflags : PF_Highlighted | PF_NoSmooth | PF_Masked);
++			Rectf src = Rectf::xywh((float)glyph.StartU, (float)glyph.StartV, (float)glyph.TexUSize, (float)glyph.TexVSize);
++			vec4 glyphColor = color;
++			uint32_t glyphFlags = font->IsNative() ? polyflags : PF_Highlighted | PF_NoSmooth | PF_Masked;
++			SetGlyphStyle(glyph, texinfo, glyphColor, glyphFlags);
++			DrawTile(texinfo, dest, src, clipBox, 1.0f, glyphColor, vec4(0.0f), glyphFlags);
  
  			curX += glyph.USize;
  			maxY = std::max(maxY, glyph.VSize);
-@@ -539,7 +599,7 @@ vec2 RenderSubsystem::GetTextSize(UFont* font, const std::string& text, float sp
+@@ -539,7 +629,7 @@ vec2 RenderSubsystem::GetTextSize(UFont* font, const std::string& text, float sp
  {
  	float x = 0.0f;
  	float y = 0.0f;
@@ -525,7 +592,7 @@ index 0d0b3ba3..c3e19316 100644
  
  void RenderSubsystem::DrawViewport(UViewportWindow* viewport)
 diff --git a/SurrealEngine/Render/RenderSubsystem.cpp b/SurrealEngine/Render/RenderSubsystem.cpp
-index f3fcef6..77c6bcf 100644
+index f3fcef6d..77c6bcf2 100644
 --- a/SurrealEngine/Render/RenderSubsystem.cpp
 +++ b/SurrealEngine/Render/RenderSubsystem.cpp
 @@ -1,5 +1,6 @@
@@ -626,7 +693,7 @@ index f3fcef6..77c6bcf 100644
  	vec3 flashFog = vec3(0.0f, 0.0f, 0.0f);
  	Device->Brightness = 0.4f;// engine->client->Brightness;
 diff --git a/SurrealEngine/Render/RenderSubsystem.h b/SurrealEngine/Render/RenderSubsystem.h
-index cd5eb20..8ac1a0d 100644
+index cd5eb208..8ac1a0d6 100644
 --- a/SurrealEngine/Render/RenderSubsystem.h
 +++ b/SurrealEngine/Render/RenderSubsystem.h
 @@ -22,7 +22,11 @@ public:
@@ -1784,7 +1851,7 @@ index 57192623..fbc67bb2 100644
  #include <memory>
  
 diff --git a/SurrealEngine/RenderDevice/OpenGL/GLRenderDevice.cpp b/SurrealEngine/RenderDevice/OpenGL/GLRenderDevice.cpp
-index e5528115..c14d2f45 100644
+index e5528115..fc98c431 100644
 --- a/SurrealEngine/RenderDevice/OpenGL/GLRenderDevice.cpp
 +++ b/SurrealEngine/RenderDevice/OpenGL/GLRenderDevice.cpp
 @@ -1,4 +1,8 @@
@@ -2595,7 +2662,7 @@ index 81144e57..0e0a8d43 100644
 +
 +#endif
 diff --git a/SurrealEngine/RenderDevice/OpenGL/GLUploadManager.cpp b/SurrealEngine/RenderDevice/OpenGL/GLUploadManager.cpp
-index a7d42da7..8daef16d 100644
+index a7d42da7..250b66ca 100644
 --- a/SurrealEngine/RenderDevice/OpenGL/GLUploadManager.cpp
 +++ b/SurrealEngine/RenderDevice/OpenGL/GLUploadManager.cpp
 @@ -1,8 +1,15 @@
@@ -3188,6 +3255,35 @@ index 681fb558..aa399fbc 100644
  				#endif
  
  				outColor = clamp(outColor, 0.0, 1.0);
+diff --git a/SurrealEngine/RenderDevice/Vulkan/FramebufferManager.cpp b/SurrealEngine/RenderDevice/Vulkan/FramebufferManager.cpp
+index 3098fa6e..efc7ff3f 100644
+--- a/SurrealEngine/RenderDevice/Vulkan/FramebufferManager.cpp
++++ b/SurrealEngine/RenderDevice/Vulkan/FramebufferManager.cpp
+@@ -11,14 +11,16 @@ FramebufferManager::FramebufferManager(VulkanRenderDevice* renderer) : renderer(
+ 
+ void FramebufferManager::CreateSceneFramebuffer()
+ {
+-	SceneFramebuffer = FramebufferBuilder()
+-		.RenderPass(renderer->RenderPasses->Scene.RenderPass.get())
+-		.Size(renderer->Textures->Scene->Width, renderer->Textures->Scene->Height)
+-		.AddAttachment(renderer->Textures->Scene->ColorBufferView.get())
+-		.AddAttachment(renderer->Textures->Scene->HitBufferView.get())
+-		.AddAttachment(renderer->Textures->Scene->DepthBufferView.get())
+-		.DebugName("SceneFramebuffer")
+-		.Create(renderer->Device.get());
++	FramebufferBuilder scene;
++	scene.RenderPass(renderer->RenderPasses->Scene.RenderPass.get());
++	scene.Size(renderer->Textures->Scene->Width, renderer->Textures->Scene->Height);
++	scene.AddAttachment(renderer->Textures->Scene->ColorBufferView.get());
++	scene.AddAttachment(renderer->Textures->Scene->HitBufferView.get());
++	scene.AddAttachment(renderer->Textures->Scene->DepthBufferView.get());
++	if (renderer->Textures->Scene->ResolveInPass)
++		scene.AddAttachment(renderer->Textures->Scene->PPImageView[0].get()); // what the pass resolves the colour into
++	scene.DebugName("SceneFramebuffer");
++	SceneFramebuffer = scene.Create(renderer->Device.get());
+ 
+ 	for (int level = 0; level < NumBloomLevels; level++)
+ 	{
 diff --git a/SurrealEngine/RenderDevice/Vulkan/RenderPassManager.cpp b/SurrealEngine/RenderDevice/Vulkan/RenderPassManager.cpp
 index 03245edd..00de42ef 100644
 --- a/SurrealEngine/RenderDevice/Vulkan/RenderPassManager.cpp
@@ -3331,6 +3427,119 @@ index 03245edd..00de42ef 100644
  }
  
  void RenderPassManager::CreatePresentRenderPass()
+diff --git a/SurrealEngine/RenderDevice/Vulkan/RenderPassManager.h b/SurrealEngine/RenderDevice/Vulkan/RenderPassManager.h
+index 3a2bb933..2dc94396 100644
+--- a/SurrealEngine/RenderDevice/Vulkan/RenderPassManager.h
++++ b/SurrealEngine/RenderDevice/Vulkan/RenderPassManager.h
+@@ -36,6 +36,7 @@ public:
+ 	{
+ 		std::unique_ptr<VulkanPipelineLayout> BindlessPipelineLayout;
+ 		std::unique_ptr<VulkanRenderPass> RenderPass;
++		std::unique_ptr<VulkanRenderPass> RenderPassStore; // as RenderPass, for a frame whose samples, depth or hit buffer are needed after it
+ 		std::unique_ptr<VulkanRenderPass> RenderPassContinue;
+ 		PipelineState Pipeline[33];
+ 		PipelineState LinePipeline[2];
+diff --git a/SurrealEngine/RenderDevice/Vulkan/SceneTextures.cpp b/SurrealEngine/RenderDevice/Vulkan/SceneTextures.cpp
+index b6912eb8..cb7a19ac 100644
+--- a/SurrealEngine/RenderDevice/Vulkan/SceneTextures.cpp
++++ b/SurrealEngine/RenderDevice/Vulkan/SceneTextures.cpp
+@@ -7,40 +7,61 @@
+ SceneTextures::SceneTextures(VulkanRenderDevice* renderer, int width, int height, int multisample) : Width(width), Height(height), Multisample(multisample)
+ {
+ 	SceneSamples = GetBestSampleCount(renderer->Device.get(), multisample);
++	ResolveInPass = SceneSamples != VK_SAMPLE_COUNT_1_BIT && renderer->ResolveInPass;
+ 
+-	ColorBuffer = ImageBuilder()
+-		.Size(width, height)
+-		.Samples(SceneSamples)
+-		.Format(VK_FORMAT_R16G16B16A16_SFLOAT)
+-		.Usage(VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT)
+-		.DebugName("colorBuffer")
+-		.Create(renderer->Device.get());
++	// With the resolve in the scene pass nothing reads the samples after it: they are transient attachments, in memory that
++	// a tile-based GPU only allocates if a pass does store them (a frame cut in two), where the device has such memory.
++	// The hit buffer stays readable where hits are read (the editor); the Android game never reads it.
++	auto createSamples = [&](VkFormat format, VkImageUsageFlags attachment, VkImageUsageFlags read, bool transient, const char* name)
++	{
++		if (transient)
++		{
++			auto image = ImageBuilder()
++				.Size(width, height)
++				.Samples(SceneSamples)
++				.Format(format)
++				.Usage(attachment | VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT, VMA_MEMORY_USAGE_GPU_LAZILY_ALLOCATED)
++				.DebugName(name)
++				.TryCreate(renderer->Device.get());
++			if (image)
++				return image;
++			return ImageBuilder()
++				.Size(width, height)
++				.Samples(SceneSamples)
++				.Format(format)
++				.Usage(attachment | VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT)
++				.DebugName(name)
++				.Create(renderer->Device.get());
++		}
++		return ImageBuilder()
++			.Size(width, height)
++			.Samples(SceneSamples)
++			.Format(format)
++			.Usage(attachment | read)
++			.DebugName(name)
++			.Create(renderer->Device.get());
++	};
++#ifdef __ANDROID__
++	bool transientHits = ResolveInPass;
++#else
++	bool transientHits = false;
++#endif
++
++	ColorBuffer = createSamples(VK_FORMAT_R16G16B16A16_SFLOAT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, ResolveInPass, "colorBuffer");
+ 
+ 	ColorBufferView = ImageViewBuilder()
+ 		.Image(ColorBuffer.get(), VK_FORMAT_R16G16B16A16_SFLOAT, VK_IMAGE_ASPECT_COLOR_BIT)
+ 		.DebugName("colorBufferView")
+ 		.Create(renderer->Device.get());
+ 
+-	HitBuffer = ImageBuilder()
+-		.Size(width, height)
+-		.Samples(SceneSamples)
+-		.Format(VK_FORMAT_R32_UINT)
+-		.Usage(VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT)
+-		.DebugName("hitBuffer")
+-		.Create(renderer->Device.get());
++	HitBuffer = createSamples(VK_FORMAT_R32_UINT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, transientHits, "hitBuffer");
+ 
+ 	HitBufferView = ImageViewBuilder()
+ 		.Image(HitBuffer.get(), VK_FORMAT_R32_UINT, VK_IMAGE_ASPECT_COLOR_BIT)
+ 		.DebugName("hitBufferView")
+ 		.Create(renderer->Device.get());
+ 
+-	DepthBuffer = ImageBuilder()
+-		.Size(width, height)
+-		.Samples(SceneSamples)
+-		.Format(VK_FORMAT_D32_SFLOAT)
+-		.Usage(VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT)
+-		.DebugName("depthBuffer")
+-		.Create(renderer->Device.get());
++	DepthBuffer = createSamples(VK_FORMAT_D32_SFLOAT, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, VK_IMAGE_USAGE_SAMPLED_BIT, ResolveInPass, "depthBuffer");
+ 
+ 	DepthBufferView = ImageViewBuilder()
+ 		.Image(DepthBuffer.get(), VK_FORMAT_D32_SFLOAT, VK_IMAGE_ASPECT_DEPTH_BIT)
+diff --git a/SurrealEngine/RenderDevice/Vulkan/SceneTextures.h b/SurrealEngine/RenderDevice/Vulkan/SceneTextures.h
+index be44524e..3ace865e 100644
+--- a/SurrealEngine/RenderDevice/Vulkan/SceneTextures.h
++++ b/SurrealEngine/RenderDevice/Vulkan/SceneTextures.h
+@@ -17,6 +17,9 @@ public:
+ 	// Current active multisample setting
+ 	VkSampleCountFlagBits SceneSamples = VK_SAMPLE_COUNT_1_BIT;
+ 
++	// Multisampled, and the scene pass itself resolves the colour into PPImage[0] (RenderPassManager::CreateRenderPass)
++	bool ResolveInPass = false;
++
+ 	// Scene framebuffer color image
+ 	std::unique_ptr<VulkanImage> ColorBuffer;
+ 	std::unique_ptr<VulkanImageView> ColorBufferView;
 diff --git a/SurrealEngine/RenderDevice/Vulkan/ShaderManager.cpp b/SurrealEngine/RenderDevice/Vulkan/ShaderManager.cpp
 index 940c2285..1372f6e3 100644
 --- a/SurrealEngine/RenderDevice/Vulkan/ShaderManager.cpp
@@ -4157,145 +4366,3 @@ index d84b42bd..89e63efd 100644
  	if (DescriptorSets->IsTextureArrayFull())
  	{
  		FlushDrawBatchAndWait();
-diff --git a/SurrealEngine/RenderDevice/Vulkan/RenderPassManager.h b/SurrealEngine/RenderDevice/Vulkan/RenderPassManager.h
-index 3a2bb933..2dc94396 100644
---- a/SurrealEngine/RenderDevice/Vulkan/RenderPassManager.h
-+++ b/SurrealEngine/RenderDevice/Vulkan/RenderPassManager.h
-@@ -36,6 +36,7 @@ public:
- 	{
- 		std::unique_ptr<VulkanPipelineLayout> BindlessPipelineLayout;
- 		std::unique_ptr<VulkanRenderPass> RenderPass;
-+		std::unique_ptr<VulkanRenderPass> RenderPassStore; // as RenderPass, for a frame whose samples, depth or hit buffer are needed after it
- 		std::unique_ptr<VulkanRenderPass> RenderPassContinue;
- 		PipelineState Pipeline[33];
- 		PipelineState LinePipeline[2];
-diff --git a/SurrealEngine/RenderDevice/Vulkan/FramebufferManager.cpp b/SurrealEngine/RenderDevice/Vulkan/FramebufferManager.cpp
-index 3098fa6e..efc7ff3f 100644
---- a/SurrealEngine/RenderDevice/Vulkan/FramebufferManager.cpp
-+++ b/SurrealEngine/RenderDevice/Vulkan/FramebufferManager.cpp
-@@ -11,14 +11,16 @@ FramebufferManager::FramebufferManager(VulkanRenderDevice* renderer) : renderer(
- 
- void FramebufferManager::CreateSceneFramebuffer()
- {
--	SceneFramebuffer = FramebufferBuilder()
--		.RenderPass(renderer->RenderPasses->Scene.RenderPass.get())
--		.Size(renderer->Textures->Scene->Width, renderer->Textures->Scene->Height)
--		.AddAttachment(renderer->Textures->Scene->ColorBufferView.get())
--		.AddAttachment(renderer->Textures->Scene->HitBufferView.get())
--		.AddAttachment(renderer->Textures->Scene->DepthBufferView.get())
--		.DebugName("SceneFramebuffer")
--		.Create(renderer->Device.get());
-+	FramebufferBuilder scene;
-+	scene.RenderPass(renderer->RenderPasses->Scene.RenderPass.get());
-+	scene.Size(renderer->Textures->Scene->Width, renderer->Textures->Scene->Height);
-+	scene.AddAttachment(renderer->Textures->Scene->ColorBufferView.get());
-+	scene.AddAttachment(renderer->Textures->Scene->HitBufferView.get());
-+	scene.AddAttachment(renderer->Textures->Scene->DepthBufferView.get());
-+	if (renderer->Textures->Scene->ResolveInPass)
-+		scene.AddAttachment(renderer->Textures->Scene->PPImageView[0].get()); // what the pass resolves the colour into
-+	scene.DebugName("SceneFramebuffer");
-+	SceneFramebuffer = scene.Create(renderer->Device.get());
- 
- 	for (int level = 0; level < NumBloomLevels; level++)
- 	{
-diff --git a/SurrealEngine/RenderDevice/Vulkan/SceneTextures.h b/SurrealEngine/RenderDevice/Vulkan/SceneTextures.h
-index be44524e..3ace865e 100644
---- a/SurrealEngine/RenderDevice/Vulkan/SceneTextures.h
-+++ b/SurrealEngine/RenderDevice/Vulkan/SceneTextures.h
-@@ -17,6 +17,9 @@ public:
- 	// Current active multisample setting
- 	VkSampleCountFlagBits SceneSamples = VK_SAMPLE_COUNT_1_BIT;
- 
-+	// Multisampled, and the scene pass itself resolves the colour into PPImage[0] (RenderPassManager::CreateRenderPass)
-+	bool ResolveInPass = false;
-+
- 	// Scene framebuffer color image
- 	std::unique_ptr<VulkanImage> ColorBuffer;
- 	std::unique_ptr<VulkanImageView> ColorBufferView;
-diff --git a/SurrealEngine/RenderDevice/Vulkan/SceneTextures.cpp b/SurrealEngine/RenderDevice/Vulkan/SceneTextures.cpp
-index b6912eb8..cb7a19ac 100644
---- a/SurrealEngine/RenderDevice/Vulkan/SceneTextures.cpp
-+++ b/SurrealEngine/RenderDevice/Vulkan/SceneTextures.cpp
-@@ -7,40 +7,61 @@
- SceneTextures::SceneTextures(VulkanRenderDevice* renderer, int width, int height, int multisample) : Width(width), Height(height), Multisample(multisample)
- {
- 	SceneSamples = GetBestSampleCount(renderer->Device.get(), multisample);
-+	ResolveInPass = SceneSamples != VK_SAMPLE_COUNT_1_BIT && renderer->ResolveInPass;
- 
--	ColorBuffer = ImageBuilder()
--		.Size(width, height)
--		.Samples(SceneSamples)
--		.Format(VK_FORMAT_R16G16B16A16_SFLOAT)
--		.Usage(VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT)
--		.DebugName("colorBuffer")
--		.Create(renderer->Device.get());
-+	// With the resolve in the scene pass nothing reads the samples after it: they are transient attachments, in memory that
-+	// a tile-based GPU only allocates if a pass does store them (a frame cut in two), where the device has such memory.
-+	// The hit buffer stays readable where hits are read (the editor); the Android game never reads it.
-+	auto createSamples = [&](VkFormat format, VkImageUsageFlags attachment, VkImageUsageFlags read, bool transient, const char* name)
-+	{
-+		if (transient)
-+		{
-+			auto image = ImageBuilder()
-+				.Size(width, height)
-+				.Samples(SceneSamples)
-+				.Format(format)
-+				.Usage(attachment | VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT, VMA_MEMORY_USAGE_GPU_LAZILY_ALLOCATED)
-+				.DebugName(name)
-+				.TryCreate(renderer->Device.get());
-+			if (image)
-+				return image;
-+			return ImageBuilder()
-+				.Size(width, height)
-+				.Samples(SceneSamples)
-+				.Format(format)
-+				.Usage(attachment | VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT)
-+				.DebugName(name)
-+				.Create(renderer->Device.get());
-+		}
-+		return ImageBuilder()
-+			.Size(width, height)
-+			.Samples(SceneSamples)
-+			.Format(format)
-+			.Usage(attachment | read)
-+			.DebugName(name)
-+			.Create(renderer->Device.get());
-+	};
-+#ifdef __ANDROID__
-+	bool transientHits = ResolveInPass;
-+#else
-+	bool transientHits = false;
-+#endif
-+
-+	ColorBuffer = createSamples(VK_FORMAT_R16G16B16A16_SFLOAT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, ResolveInPass, "colorBuffer");
- 
- 	ColorBufferView = ImageViewBuilder()
- 		.Image(ColorBuffer.get(), VK_FORMAT_R16G16B16A16_SFLOAT, VK_IMAGE_ASPECT_COLOR_BIT)
- 		.DebugName("colorBufferView")
- 		.Create(renderer->Device.get());
- 
--	HitBuffer = ImageBuilder()
--		.Size(width, height)
--		.Samples(SceneSamples)
--		.Format(VK_FORMAT_R32_UINT)
--		.Usage(VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT)
--		.DebugName("hitBuffer")
--		.Create(renderer->Device.get());
-+	HitBuffer = createSamples(VK_FORMAT_R32_UINT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, transientHits, "hitBuffer");
- 
- 	HitBufferView = ImageViewBuilder()
- 		.Image(HitBuffer.get(), VK_FORMAT_R32_UINT, VK_IMAGE_ASPECT_COLOR_BIT)
- 		.DebugName("hitBufferView")
- 		.Create(renderer->Device.get());
- 
--	DepthBuffer = ImageBuilder()
--		.Size(width, height)
--		.Samples(SceneSamples)
--		.Format(VK_FORMAT_D32_SFLOAT)
--		.Usage(VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT)
--		.DebugName("depthBuffer")
--		.Create(renderer->Device.get());
-+	DepthBuffer = createSamples(VK_FORMAT_D32_SFLOAT, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, VK_IMAGE_USAGE_SAMPLED_BIT, ResolveInPass, "depthBuffer");
- 
- 	DepthBufferView = ImageViewBuilder()
- 		.Image(DepthBuffer.get(), VK_FORMAT_D32_SFLOAT, VK_IMAGE_ASPECT_DEPTH_BIT)

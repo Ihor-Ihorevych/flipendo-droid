@@ -201,6 +201,7 @@ namespace HP1
 		if (!engine->console)
 			return;
 		InitCyrillic(); // --text-encoding / --cyrillic: the translated letters the fonts lack (once; desktop and Android)
+		KW::WrapMenuText(); // and the menus' line breaks in Chinese text
 		KW::TickHaptics(); // vibration on a hit (Android)
 		if (engine->LaunchInfo.IsHarryPotter2())
 		{

@@ -7,10 +7,12 @@ The publisher's texts are read from the player's own install at run time, never 
 import codecs
 import os
 import re
+import struct
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 LANG_DIR = ROOT / "android" / "lang"
+CHINESE_FONT = ROOT / "resources" / "noto" / "NotoSansSC-Regular.ttf"  # made by subset_font.py
 WORK_DIR = Path(__file__).resolve().parent / "work"  # gitignored: English source chunks live here
 
 # The launcher language -> the code of our files, and the encoding the games read them in on Android (HP1 and HP2 are 8 bit there).
@@ -25,6 +27,7 @@ LANGS = {
     "pt-PT": ("ptp", "cp1252"),
     "lv": ("lav", "cp1257"),
     "sl": ("slv", "cp1250"),
+    "zh-CN": ("zhs", "utf8"),  # Simplified Chinese ("sim" is the publisher's code): thousands of characters, so not a byte each
     "ka": ("geo", "geo"),  # our own byte table: the 33 letters of Mkhedruli in 0xC0..0xE0, Windows-1252 for the rest (encode_text)
 }
 CODE_ENCODING = {code: enc for code, enc in LANGS.values()}
@@ -56,7 +59,8 @@ TOKEN = re.compile(r"%\d*[sdifc]|\\n|<[^<>]+>|\[[A-Za-z_]+\]")
 
 
 def encode_text(value, enc):
-    """The bytes a game reads for a text: Python's own codecs, and "geo", the Georgian table of src/knowwonder/KWTextEncoding.cpp
+    """The bytes a game reads for a text: Python's own codecs, "utf8" (encode.py puts a BOM before the file, without one the engine
+    takes it for Windows-1252), and "geo", the Georgian table of src/knowwonder/KWTextEncoding.cpp
     (U+10D0..U+10F0 -> 0xC0..0xE0, anything else Windows-1252 outside that byte range). Raises UnicodeEncodeError at the character
     that has no byte."""
     if enc != "geo":
@@ -168,6 +172,30 @@ def source_file(game, name, ext):
 
 def our_file(game, code, name):
     return LANG_DIR / game / code / (name + ".txt")
+
+
+def font_characters(path):
+    """The code points a TrueType font has glyphs for (its format 4 cmap table), without fonttools."""
+    data = Path(path).read_bytes()
+    tables = {data[12 + 16 * i:16 + 16 * i]: struct.unpack_from(">II", data, 20 + 16 * i) for i in range(struct.unpack_from(">H", data, 4)[0])}
+    cmap = tables[b"cmap"][0]
+    out = set()
+    for i in range(struct.unpack_from(">H", data, cmap + 2)[0]):
+        at = cmap + struct.unpack_from(">HHI", data, cmap + 4 + 8 * i)[2]
+        if struct.unpack_from(">H", data, at)[0] != 4:
+            continue
+        n = struct.unpack_from(">H", data, at + 6)[0] // 2
+        ends = struct.unpack_from(">%dH" % n, data, at + 14)
+        starts = struct.unpack_from(">%dH" % n, data, at + 16 + 2 * n)
+        for first, last in zip(starts, ends):
+            out.update(range(first, last + 1))
+    out.discard(0xFFFF)
+    return out
+
+
+def width(text):
+    """Letters a text is as wide as: a Chinese character, its punctuation and the full-width forms take two."""
+    return sum(2 if ord(c) >= 0x2E80 or c in "\u2014\u2026" else 1 for c in text)
 
 
 def max_length(source):

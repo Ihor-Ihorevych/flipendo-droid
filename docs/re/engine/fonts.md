@@ -59,7 +59,16 @@ get the capital of every small letter). The byte tables, `KW::TextByteToUnicode`
 glyph stays), and our Georgian table (U+10D0..U+10F0 in 0xC0..0xE0), which uses Noto Sans Georgian scaled so that the round ო stands at
 0.8 of the font's cap height (Mkhedruli has no capitals). Checked on the desktop build with menu text in Latvian and Georgian (`--text-encoding=`):
 both draw on the baseline in the menu font; a line wider than the menu's box is clipped, in Latin text too (`tools/texts/check_texts.py` flags text longer than the field takes). Switched on by the launcher's `.flipendo-text` marker
-(Android) or `--text-encoding=<cp1251|cp1257|geo>` / `--cyrillic` (desktop; `SurrealEngine.pk3` next to the exe has the fonts).
+(Android) or `--text-encoding=<cp1251|cp1257|cp1250|geo|utf8>` / `--cyrillic` (desktop; `SurrealEngine.pk3` next to the exe has the fonts).
+
+Chinese (`utf8`) keeps `UFont::ByteText` off: a character is a code point, Latin-1 stays the font's own, everything else comes from Noto
+Sans SC (`noto/` in the pk3 or next to the exe). Each character is drawn when a text first needs it, at the size it has on the screen
+(`FontGlyph::TexUSize`: more texels than canvas units) and anti-aliased (`FontGlyph::Smooth`, premultiplied), into 512x512 textures per font
+and canvas scale. The engine breaks lines at spaces only, so `RenderSubsystem::FindTextBlocks` also cuts such text where a line may end
+(`KW::SplitWideText`). The menus wrap on their own: `UWindowWindow.WrapClipText` (script) breaks at spaces and at `\n`, so
+`KW::WrapMenuText` wraps `UWindowWrappedTextArea.Paint` and puts a `\n` where a line is full. Its font is `Root.Fonts[Font]`, the `Font` of
+`UWindowTextAreaControl`, which declares that name again over `UWindowDialogControl`'s. Checked on the desktop build at 640x480, 1600x900 and
+1920x1080 in both games.
 
 ## System fonts (Console.CreateNativeFont)
 

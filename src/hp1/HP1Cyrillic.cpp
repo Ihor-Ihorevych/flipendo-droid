@@ -8,6 +8,7 @@
 #include "Packages/Engine/Resources/UFont.h"
 #include "Packages/Engine/Resources/UPalette.h"
 #include "Packages/Engine/Resources/Textures/UTexture.h"
+#include "Packages/Engine/UViewport.h"
 #include "Utils/CommandLine.h"
 #include "Utils/File.h"
 #include "Utils/Logger.h"
@@ -54,6 +55,10 @@ using namespace Schrift;
 // glyphs only; for those bytes the font gets glyphs drawn here from Noto Sans and Noto Sans Georgian (SurrealEngine.pk3, SIL
 // Open Font License), sized and coloured after the font's own 'A' so they sit on its baseline in its colours. Not a port of anything
 // in the original game (a localized release shipped redrawn font textures instead).
+//
+// Chinese (--text-encoding=utf8) is thousands of characters, too fine to read as masked pixels of the 640x480 canvas: each one is
+// drawn from Noto Sans SC (resources/noto, a subset: tools/texts/subset_font.py) when a text first needs it, anti-aliased, as large
+// as it is on the screen (WideGlyph). Its line breaks: src/knowwonder/KWTextWrap.cpp.
 
 namespace HP1
 {
@@ -66,10 +71,11 @@ namespace HP1
 			return KW::TextByteToUnicode(Encoding, c);
 		}
 
-		std::vector<uint8_t> TtfData, GeorgianData;
+		std::vector<uint8_t> TtfData, GeorgianData, ChineseData;
 		SFT_Font* TtfFont = nullptr;
 		SFT_Font* GeorgianFont = nullptr;
-		bool TtfTried = false, GeorgianTried = false;
+		SFT_Font* ChineseFont = nullptr;
+		bool TtfTried = false, GeorgianTried = false, ChineseTried = false;
 
 		bool ReadFile(const std::string& path, std::vector<uint8_t>& out)
 		{
@@ -100,7 +106,7 @@ namespace HP1
 			return ok;
 		}
 
-		// A font of SurrealEngine.pk3 (noto/<name>), else one of the system's
+		// A font of SurrealEngine.pk3 (noto/<name>) or of the noto folder next to the exe, else one of the system's
 		SFT_Font* LoadFont(const char* name, std::vector<const char*> systemPaths, std::vector<uint8_t>& data)
 		{
 			std::vector<std::string> pk3s;
@@ -112,6 +118,12 @@ namespace HP1
 			{
 				if (ReadFromPk3(pk3, (std::string("noto/") + name).c_str(), data))
 					break;
+			}
+			const std::filesystem::path exeFolder = OS::executable_path();
+			for (const char* folder : { "noto", "../Resources/noto" }) // the second one: inside the macOS app
+			{
+				if (data.empty())
+					ReadFile((exeFolder / folder / name).string(), data);
 			}
 			if (data.empty())
 			{
@@ -142,6 +154,17 @@ namespace HP1
 			GeorgianFont = LoadFont("NotoSansGeorgian-Regular.ttf", { "/system/fonts/NotoSansGeorgian-Regular.ttf" }, GeorgianData);
 			LogMessage(std::string("Georgian glyphs: ") + (GeorgianFont ? "Noto Sans Georgian loaded" : "no Georgian font found, Georgian text stays blank"));
 			return GeorgianFont;
+		}
+
+		// libschrift reads TrueType outlines only, not the CFF ones or the collections most systems have their Chinese in
+		SFT_Font* LoadChinese()
+		{
+			if (ChineseTried)
+				return ChineseFont;
+			ChineseTried = true;
+			ChineseFont = LoadFont("NotoSansSC-Regular.ttf", { "C:/Windows/Fonts/simhei.ttf" }, ChineseData);
+			LogMessage(std::string("Chinese glyphs: ") + (ChineseFont ? "font loaded" : "no Chinese font found, Chinese text stays blank"));
+			return ChineseFont;
 		}
 
 		// What a game font looks like, from its 'A'
@@ -258,6 +281,34 @@ namespace HP1
 
 		std::map<const UFont*, Atlas> Atlases;
 		int AtlasCount = 0;
+
+		// A transparent BGRA8 texture for glyphs; sizes are powers of two
+		UTexture* NewGlyphTexture(int width, int height)
+		{
+			UClass* cls = engine->packages->FindClass("Engine.Texture");
+			Package* transient = engine->packages->GetTransientPackage();
+			if (!cls || !transient)
+				return nullptr;
+			UTexture* tex = UObject::Cast<UTexture>(transient->NewObject(NameString("FlipendoGlyphs" + std::to_string(AtlasCount++)), cls, ObjectFlags::Transient));
+			if (!tex)
+				return nullptr;
+			auto bits = [](int v) { int b = 0; while ((1 << b) < v) b++; return b; };
+			tex->USize() = width;
+			tex->VSize() = height;
+			tex->UBits() = (uint8_t)bits(width);
+			tex->VBits() = (uint8_t)bits(height);
+			tex->Palette() = nullptr;
+			tex->UsedFormat = TextureFormat::BGRA8;
+			UnrealMipmap mip;
+			mip.Width = width;
+			mip.Height = height;
+			mip.UBits = bits(width);
+			mip.VBits = bits(height);
+			mip.Data.resize((size_t)width * height * 4);
+			std::fill(mip.Data.begin(), mip.Data.end(), (uint8_t)0);
+			tex->UsedMipmaps.push_back(std::move(mip));
+			return tex;
+		}
 
 		void Build(const UFont* font, Atlas& atlas)
 		{
@@ -423,28 +474,10 @@ namespace HP1
 				}
 			}
 
-			UClass* cls = engine->packages->FindClass("Engine.Texture");
-			Package* transient = engine->packages->GetTransientPackage();
-			if (!cls || !transient)
-				return;
-			UTexture* tex = UObject::Cast<UTexture>(transient->NewObject(NameString("FlipendoGlyphs" + std::to_string(AtlasCount++)), cls, ObjectFlags::Transient));
+			UTexture* tex = NewGlyphTexture(texWidth, texHeight);
 			if (!tex)
 				return;
-			auto bits = [](int v) { int b = 0; while ((1 << b) < v) b++; return b; };
-			tex->USize() = texWidth;
-			tex->VSize() = texHeight;
-			tex->UBits() = (uint8_t)bits(texWidth);
-			tex->VBits() = (uint8_t)bits(texHeight);
-			tex->Palette() = nullptr;
-			tex->UsedFormat = TextureFormat::BGRA8;
-			UnrealMipmap mip;
-			mip.Width = texWidth;
-			mip.Height = texHeight;
-			mip.UBits = bits(texWidth);
-			mip.VBits = bits(texHeight);
-			mip.Data.resize(pixels.size());
-			std::copy(pixels.begin(), pixels.end(), mip.Data.begin());
-			tex->UsedMipmaps.push_back(std::move(mip));
+			std::copy(pixels.begin(), pixels.end(), tex->UsedMipmaps[0].Data.begin());
 			atlas.texture = tex;
 			for (size_t i = 0; i < drawn.size(); i++)
 				atlas.glyphs[drawn[i].byte] = FontGlyph(tex, cells[i]);
@@ -454,10 +487,156 @@ namespace HP1
 				", " + std::to_string(drawn.size()) + " glyphs in " + std::to_string(texWidth) + "x" + std::to_string(texHeight));
 		}
 
-		FontGlyph CyrillicGlyph(const UFont* font, unsigned char c)
+		// The Chinese characters of one game font at one screen scale
+		struct WideAtlas
 		{
-			if (c < 0x80 || !ByteToUnicode(c))
+			FontLook look;
+			float scale = 1.0f; // texels per canvas unit
+			double em = 12.0;   // font size in canvas units
+			UTexture* page = nullptr; // the texture that still has room
+			int x = 0, y = 0;         // where the next glyph goes in it
+			std::map<uint32_t, FontGlyph> glyphs;
+		};
+
+		constexpr int WidePageSize = 512;
+		std::map<std::pair<const UFont*, int>, WideAtlas> WideAtlases;
+
+		void DrawWideGlyph(WideAtlas& atlas, uint32_t c, FontGlyph& result)
+		{
+			const FontLook& look = atlas.look;
+			SFT sft = {};
+			sft.font = ChineseFont;
+			sft.flags = SFT_DOWNWARD_Y;
+			sft.xScale = sft.yScale = atlas.em * atlas.scale;
+			SFT_Glyph glyph = 0;
+			SFT_GMetrics metrics = {};
+			if (sft_lookup(&sft, c, &glyph) != 0 || glyph == 0 || sft_gmetrics(&sft, glyph, &metrics) != 0)
+				return;
+
+			FontCharacter cell;
+			cell.USize = std::max((int)std::lround(metrics.advanceWidth / atlas.scale) + look.outline, 1);
+			cell.VSize = look.cellHeight;
+			const int width = std::min(std::max((int)std::lround(cell.USize * atlas.scale), 1), WidePageSize);
+			const int height = std::min(std::max((int)std::lround(cell.VSize * atlas.scale), 1), WidePageSize);
+
+			const int imageWidth = (metrics.minWidth + 3) & ~3, imageHeight = metrics.minHeight;
+			std::vector<uint8_t> image((size_t)std::max(imageWidth, 0) * std::max(imageHeight, 0));
+			if (!image.empty())
+			{
+				SFT_Image target = { image.data(), imageWidth, imageHeight };
+				if (sft_render(&sft, glyph, target) != 0)
+					return;
+			}
+
+			// the coverage in the cell: centred, on the baseline of the font's own letters
+			std::vector<float> ink((size_t)width * height, 0.0f);
+			const int inkX = (int)std::lround((width - metrics.advanceWidth) * 0.5 + metrics.leftSideBearing);
+			const int inkY = (int)std::lround(look.baseline * atlas.scale) + metrics.yOffset;
+			for (int y = 0; y < imageHeight; y++)
+			{
+				for (int x = 0; x < imageWidth; x++)
+				{
+					const int cx = inkX + x, cy = inkY + y;
+					if (cx >= 0 && cy >= 0 && cx < width && cy < height)
+						ink[(size_t)cy * width + cx] = image[(size_t)y * imageWidth + x] / 255.0f;
+				}
+			}
+			// the outline: the ink spread by the outline's thickness
+			std::vector<float> edge = ink;
+			if (look.outline > 0)
+			{
+				const float radius = look.outline * atlas.scale;
+				const int reach = (int)std::ceil(radius);
+				for (int y = 0; y < height; y++)
+				{
+					for (int x = 0; x < width; x++)
+					{
+						const float value = ink[(size_t)y * width + x];
+						if (value <= 0.0f)
+							continue;
+						for (int oy = -reach; oy <= reach; oy++)
+						{
+							for (int ox = -reach; ox <= reach; ox++)
+							{
+								const int ex = x + ox, ey = y + oy;
+								if (ex < 0 || ey < 0 || ex >= width || ey >= height)
+									continue;
+								const float cover = std::clamp(radius + 0.5f - std::sqrt((float)(ox * ox + oy * oy)), 0.0f, 1.0f);
+								float& target = edge[(size_t)ey * width + ex];
+								target = std::max(target, value * cover);
+							}
+						}
+					}
+				}
+			}
+
+			if (atlas.x + width > WidePageSize)
+			{
+				atlas.x = 0;
+				atlas.y += height + 1;
+			}
+			if (!atlas.page || atlas.y + height > WidePageSize)
+			{
+				atlas.page = NewGlyphTexture(WidePageSize, WidePageSize);
+				atlas.x = atlas.y = 0;
+			}
+			if (!atlas.page)
+				return;
+			cell.StartU = atlas.x;
+			cell.StartV = atlas.y;
+			atlas.x += width + 1;
+
+			auto& pixels = atlas.page->UsedMipmaps[0].Data;
+			for (int y = 0; y < height; y++)
+			{
+				for (int x = 0; x < width; x++)
+				{
+					const float fill = ink[(size_t)y * width + x];
+					const float behind = edge[(size_t)y * width + x] * (1.0f - fill);
+					uint8_t* p = &pixels[((size_t)(cell.StartV + y) * WidePageSize + cell.StartU + x) * 4]; // BGRA, premultiplied
+					for (int channel = 0; channel < 3; channel++)
+						p[2 - channel] = (uint8_t)std::lround(look.fill[channel] * fill + look.edge[channel] * behind);
+					p[3] = (uint8_t)std::lround(std::min(fill + behind, 1.0f) * 255.0f);
+				}
+			}
+			atlas.page->TextureModified = true;
+
+			result = FontGlyph(atlas.page, cell);
+			result.TexUSize = width;
+			result.TexVSize = height;
+			result.Smooth = true;
+		}
+
+		// The characters of UTF-8 text that are not Latin-1, and the middle dot, which the Chinese text uses in names
+		FontGlyph WideGlyph(const UFont* font, uint32_t c)
+		{
+			if ((c < 0x100 && c != 0xB7) || !LoadChinese())
 				return {};
+			const float scale = std::clamp(engine->viewport ? KW::CanvasUIScale(engine->viewport->ViewportHeight()) : 1.0f, 1.0f, 4.0f);
+			auto [it, created] = WideAtlases.try_emplace({ font, (int)std::lround(scale * 100.0f) });
+			WideAtlas& atlas = it->second;
+			if (created)
+			{
+				atlas.look = LookOf(font);
+				atlas.scale = scale;
+				// a character stands from 0.88 em above the baseline to 0.12 em below: a little taller than the capitals, inside the cell
+				const FontLook& look = atlas.look;
+				atlas.em = std::max(look.capHeight / 0.72, 8.0);
+				atlas.em = std::min(atlas.em, std::max(look.baseline - look.outline, 6) / 0.86);
+				LogMessage("Chinese glyphs for font " + font->Name.ToString() + ": cell " + std::to_string(look.cellHeight) + ", cap " +
+					std::to_string(look.capHeight) + ", outline " + std::to_string(look.outline) + ", size " + std::to_string(atlas.em) + ", scale " + std::to_string(scale));
+			}
+			auto [glyph, missing] = atlas.glyphs.try_emplace(c);
+			if (missing)
+				DrawWideGlyph(atlas, c, glyph->second);
+			return glyph->second;
+		}
+
+		FontGlyph CyrillicGlyph(const UFont* font, uint32_t code)
+		{
+			if (code < 0x80 || code > 0xFF || !ByteToUnicode((unsigned char)code))
+				return {};
+			const unsigned char c = (unsigned char)code;
 			Atlas& atlas = Atlases[font];
 			if (!atlas.built)
 				Build(font, atlas);
@@ -475,7 +654,7 @@ namespace HP1
 		// the texts are 8-bit here (IniFile narrows the UTF-16 ones): a code point is a byte, drawn from the font page of that byte
 		UFont::ByteText = true;
 #endif
-		// --text-encoding=cp1251|cp1257|geo (the launcher writes the one of the installed translation); --cyrillic is cp1251
+		// --text-encoding=cp1251|cp1257|cp1250|geo|utf8 (the launcher writes the one of the installed translation); --cyrillic is cp1251
 		bool on = false;
 		if (commandline && commandline->HasArg("", "--cyrillic"))
 			on = true;
@@ -485,9 +664,15 @@ namespace HP1
 			if (KW::ParseTextEncoding(name, Encoding))
 				on = true;
 			else
-				LogMessage("Text encoding: unknown '" + name + "' (cp1251, cp1257, cp1250 or geo)");
+				LogMessage("Text encoding: unknown '" + name + "' (cp1251, cp1257, cp1250, geo or utf8)");
 		}
-		if (on)
+		if (on && Encoding == KW::TextEncoding::Utf8)
+		{
+			UFont::ExtraGlyph = &WideGlyph;
+			UFont::ByteText = false;
+			LogMessage("Text encoding: UTF-8 (Chinese), glyphs from Noto Sans SC");
+		}
+		else if (on)
 		{
 			UFont::ExtraGlyph = &CyrillicGlyph;
 			UFont::ByteText = true; // the texts are 8-bit: a code point is a byte

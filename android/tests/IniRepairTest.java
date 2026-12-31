@@ -76,6 +76,15 @@ public final class IniRepairTest {
         se.delete();
         check(IniRepair.repairHp2(dir).isEmpty() && !se.exists(), "no SE file: nothing is made");
 
+        // merge: a translated text file gets the original's lines it lacks, in its own encoding
+        java.nio.charset.Charset ansi = java.nio.charset.Charset.forName("windows-1252");
+        byte[] english = "[All]\r\nA=Hello\r\nB=Caf\u00e9 \u2019x\r\n[Two]\r\nC=1\r\n".getBytes(ansi);
+        String chinese = new String(IniRepair.merge("\uFEFF[All]\r\nA=\u4f60\u597d\r\n".getBytes(StandardCharsets.UTF_8), english), StandardCharsets.UTF_8);
+        check(chinese.startsWith("\uFEFF[All]\r\nA=\u4f60\u597d\r\n") && !chinese.contains("Hello"), "a UTF-8 translation keeps its lines");
+        check(chinese.contains("B=Caf\u00e9 \u2019x") && chinese.contains("[Two]\r\nC=1"), "a UTF-8 translation gets the missing lines as UTF-8");
+        String french = new String(IniRepair.merge("[All]\r\nA=\u00e9t\u00e9\r\n".getBytes(ansi), english), ansi);
+        check(french.contains("A=\u00e9t\u00e9") && french.contains("B=Caf\u00e9 \u2019x"), "a single-byte translation stays single-byte");
+
         // The real game's default.ini, when it is here: the engine's rewrite of it (no comments, \n) needs no repair.
         File retail = new File("../eagames/hp2/System/default.ini");
         if (retail.isFile()) {

@@ -54,6 +54,7 @@ final class Hp3Setup {
             case "sl": return "slv";
             case "de": return "ger";
             case "fr": return "fre";
+            case "zh-CN": return "zhs"; // our own Simplified Chinese (never an edition's own "sim")
             case "es": return "est";
             case "ru": return "rsl"; // our own Russian (never the edition's own "rus")
             case "pt-BR": return "ptb";

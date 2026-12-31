@@ -1,10 +1,11 @@
 #include "Precomp.h"
 #include "KW.h"
 
-// The single-byte encodings of the games' translated texts (tools/texts, docs/translation.md): HP1's and HP2's fonts are
+// The encodings of the games' translated texts (tools/texts, docs/translation.md): HP1's and HP2's fonts are
 // textures with Windows-1252 Latin glyphs only, so the texts of the other languages are 8-bit files whose bytes that the
 // fonts cannot show are drawn from a TrueType font (src/hp1/HP1Cyrillic.cpp). This file says what each byte means; it needs no
-// game data, so the tables are unit tested (src/tests/TestKWTextEncoding.cpp). Our own encodings, not a port of the games:
+// game data, so the tables are unit tested (src/tests/TestKWTextEncoding.cpp). Chinese does not fit in a byte: its files are
+// UTF-8 (TextEncoding::Utf8) and need no table. Our own encodings, not a port of the games:
 // the original localized releases shipped redrawn font textures instead.
 
 namespace KW
@@ -101,6 +102,8 @@ namespace KW
 			encoding = TextEncoding::Cp1257;
 		else if (name == "geo" || name == "georgian")
 			encoding = TextEncoding::Georgian;
+		else if (name == "utf8" || name == "utf-8")
+			encoding = TextEncoding::Utf8;
 		else
 			return false;
 		return true;
@@ -117,6 +120,7 @@ namespace KW
 		case TextEncoding::Cp1250: cp = Cp1250[c - 0x80]; break;
 		case TextEncoding::Cp1257: cp = Cp1257[c - 0x80]; break;
 		case TextEncoding::Georgian: cp = Georgian(c); break;
+		case TextEncoding::Utf8: break; // not a single-byte encoding
 		}
 		return cp == c ? 0 : cp; // a letter the font already has at this byte stays its own
 	}

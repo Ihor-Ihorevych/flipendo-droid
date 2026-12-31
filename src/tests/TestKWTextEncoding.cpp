@@ -15,8 +15,10 @@ TEST(TextEncoding_ParsesTheFlagValues)
 	CHECK(e == KW::TextEncoding::Georgian);
 	CHECK(KW::ParseTextEncoding("cp1251", e));
 	CHECK(e == KW::TextEncoding::Cp1251);
-	CHECK(!KW::ParseTextEncoding("utf8", e));
+	CHECK(!KW::ParseTextEncoding("koi8", e));
 	CHECK(e == KW::TextEncoding::Cp1251);
+	CHECK(KW::ParseTextEncoding("utf8", e));
+	CHECK(e == KW::TextEncoding::Utf8);
 }
 
 TEST(TextEncoding_AsciiIsNeverRemapped)
@@ -26,6 +28,7 @@ TEST(TextEncoding_AsciiIsNeverRemapped)
 		CHECK_EQ((int)KW::TextByteToUnicode(KW::TextEncoding::Cp1251, (unsigned char)c), 0);
 		CHECK_EQ((int)KW::TextByteToUnicode(KW::TextEncoding::Cp1257, (unsigned char)c), 0);
 		CHECK_EQ((int)KW::TextByteToUnicode(KW::TextEncoding::Georgian, (unsigned char)c), 0);
+		CHECK_EQ((int)KW::TextByteToUnicode(KW::TextEncoding::Utf8, (unsigned char)(c + 0x80)), 0); // its characters are code points
 	}
 }
 

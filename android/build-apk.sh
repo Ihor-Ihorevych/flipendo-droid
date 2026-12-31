@@ -292,7 +292,7 @@ git describe --always --dirty >> android/dist/symbols/build-info.txt
 date +%F >> android/dist/symbols/build-info.txt
 paste -sd' ' android/dist/symbols/build-info.txt > "$A/assets/build-info.txt"
 "$STRIP" --strip-unneeded "$A"/lib/arm64-v8a/*.so
-jar --create --no-manifest --file "$A/assets/SurrealEngine.pk3" -C src/engine/Resources .
+jar --create --no-manifest --file "$A/assets/SurrealEngine.pk3" -C src/engine/Resources . -C resources noto/NotoSansSC-Regular.ttf
 # the touch buttons' icons (images/android/*.png) are loaded from assets/icons/ by the overlay
 mkdir -p "$A/assets/icons" && cp images/android/*.png "$A/assets/icons/"
 # the PS2 pad's vector art (android/assets/ps2pad/*.svg), drawn at run time by Ps2Svg
@@ -303,6 +303,8 @@ mkdir -p "$A/assets/ps2pad" && cp android/assets/ps2pad/*.svg "$A/assets/ps2pad/
 # PS1: PCSX-Redux's OpenBIOS (MIT, android/ps1/README.md), the BIOS the emulator uses unless the player picks another
 mkdir -p "$A/assets/ps1" && cp android/ps1/openbios.bin "$A/assets/ps1/"
 mkdir -p "$A/assets/hp3lang"
+# HP3 reads its Chinese font from the System folder, where the launcher puts these files
+cp resources/noto/NotoSansSC-Regular.ttf "$A/assets/hp3lang/"
 find android/lang/hp3 -maxdepth 1 -type f -exec cp {} "$A/assets/hp3lang/" \;
 # our own texts per language (tools/texts, android/lang/hp3/<code>/<Name>.txt): the game's localisation file <Name>.<code>
 for d in android/lang/hp3/*/; do
@@ -316,7 +318,7 @@ for f in android/lang/ru-text/*.rus; do
 	iconv -f UTF-16 -t CP1251 "$f" > "$A/assets/rutext/$(basename "$f" .rus).int"
 done
 # The games' texts translated into the launcher's languages (tools/texts, android/lang/hp1/<code>/*.txt, UTF-8): in every APK as
-# assets/text/hp1/<code>/<Name>.txt in the encoding the game reads (Windows-1252, 1251 or 1257); the launcher puts one in as the game's
+# assets/text/hp1/<code>/<Name>.txt in the encoding the game reads (Windows-1252, 1250, 1251 or 1257, UTF-8 for Chinese); the launcher puts one in as the game's
 # .int files (SetupActivity.applyTextTranslation)
 for g in hp1 hp2; do
 	if [ -d "android/lang/$g" ]; then

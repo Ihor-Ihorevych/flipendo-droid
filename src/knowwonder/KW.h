@@ -7,6 +7,7 @@
 #include <memory>
 #include <vector>
 #include <filesystem>
+#include <functional>
 
 // KnowWonder's engine (src/knowwonder/): what Flipendo reimplements of the modified Engine.dll / Fire.dll that the Harry Potter
 // games share. These are the entry points called from our hooks inside src/engine/, each gated by
@@ -37,6 +38,8 @@ struct GouraudVertex;
 class Image;
 class UClass;
 class UFunction;
+class NameString;
+struct PropertyDataOffset;
 class ExpressionValue;
 
 namespace KW
@@ -50,6 +53,9 @@ namespace KW
 	// Script property helpers: an object reference / bool property by name (nullptr / false if absent).
 	UObject* ObjectProperty(UObject* obj, const char* name);
 	bool BoolProperty(UObject* obj, const char* name);
+	// UObject::GetPropertyDataOffset returns the first (base-most) property with a name; this is the class's own, which comes
+	// last in its property list, for classes that declare a name again (Mover.PhysAlpha, UWindowTextAreaControl.Font).
+	PropertyDataOffset LastPropertyOffset(UClass* cls, const NameString& name);
 
 	// Replaces a script function of the class (of its state, or its own with state nullptr) with a native handler
 	// (args: one ExpressionValue per parameter) and returns the script function, which the handler can still run with
@@ -130,15 +136,27 @@ namespace KW
 	void HapticLanded(float fallSpeed);
 	void TickHaptics();
 
-	// The single-byte encodings of the translated texts (src/knowwonder/KWTextEncoding.cpp, docs/translation.md): HP1's and HP2's
-	// fonts only have Windows-1252 glyphs, the bytes of the other encodings are drawn from a TrueType font (src/hp1/HP1Cyrillic.cpp).
-	enum class TextEncoding { Cp1251, Cp1257, Georgian, Cp1250 };
-	// "cp1251", "cp1257", "cp1250" or "geo" (the --text-encoding= values); false for any other name
+	// The encodings of the translated texts (src/knowwonder/KWTextEncoding.cpp, docs/translation.md): HP1's and HP2's fonts only
+	// have Windows-1252 glyphs, the other letters are drawn from a TrueType font (src/hp1/HP1Cyrillic.cpp). All are single-byte
+	// except Utf8 (Chinese), whose characters are code points.
+	enum class TextEncoding { Cp1251, Cp1257, Georgian, Cp1250, Utf8 };
+	// "cp1251", "cp1257", "cp1250", "geo" or "utf8" (the --text-encoding= values); false for any other name
 	bool ParseTextEncoding(const std::string& name, TextEncoding& encoding);
 	// The character a byte (0x80..0xFF) stands for in the encoding; 0 when the game's own font glyph at that byte is the right one
 	char32_t TextByteToUnicode(TextEncoding encoding, unsigned char c);
 	// The capital of a lower-case letter (Cyrillic, Latin Extended-A), the letter itself when it has none: for fonts that draw capitals only
 	char32_t TextCapitalOf(char32_t cp);
+
+	// Line breaks in text without spaces, Chinese (src/knowwonder/KWTextWrap.cpp). A wide character is a Chinese one or its punctuation.
+	bool IsWideCharacter(char32_t c);
+	// Whether a line may end between these two characters
+	bool LineBreakAllowed(char32_t previous, char32_t next);
+	// UTF-8 text cut everywhere a line may end (RenderSubsystem::FindTextBlocks); text without wide characters stays in one piece
+	std::vector<std::string> SplitWideText(const std::string& text);
+	// The text with \n (backslash, n: the menus' line break) where a line reaches the width; unchanged without wide characters
+	std::string WrapWideText(const std::string& text, float width, const std::function<float(const std::string&)>& measure);
+	// The menus' wrapped texts (UWindowWrappedTextArea) break such text too; once, when the class is loaded
+	void WrapMenuText();
 	// Engine::LoadMap, after the LevelInfo is found: UGameEngine::LoadMap sets an empty LevelEnterText to URL.Map
 	// ("Lev_Tut1.unr"); HPConsole.doLevelSave names the save slot (and its thumbnail) after it.
 	void LevelInfoLoaded(ULevelInfo* levelInfo, const std::string& urlMap);

@@ -84,17 +84,6 @@ namespace KW
 		PropertyDataOffset MoverSpringTime, MoverMaxAmplitude, MoverFluctuations, HitPosition, HitNormal;
 	};
 
-	// UObject::GetPropertyDataOffset returns the first (base-most) property with a name; we want the
-	// Mover's own, which comes last in the class property list.
-	static PropertyDataOffset LastPropertyOffset(UClass* cls, const NameString& name)
-	{
-		PropertyDataOffset result;
-		for (UProperty* prop : cls->Properties)
-			if (prop->Name == name)
-				result = prop->DataOffset;
-		return result;
-	}
-
 	static const MoverProps& GetMoverProps()
 	{
 		static MoverProps props;

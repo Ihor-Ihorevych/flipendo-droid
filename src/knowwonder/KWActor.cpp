@@ -2,6 +2,7 @@
 #include "KWActor.h"
 #include "Package/PackageManager.h"
 #include "Packages/Core/UClass.h"
+#include "Packages/Core/Properties/UProperty.h"
 #include "Engine.h"
 
 namespace KW
@@ -47,6 +48,15 @@ namespace KW
 			return nullptr;
 		UObject** value = static_cast<UObject**>(obj->GetProperty(name));
 		return value ? *value : nullptr;
+	}
+
+	PropertyDataOffset LastPropertyOffset(UClass* cls, const NameString& name)
+	{
+		PropertyDataOffset result;
+		for (UProperty* prop : cls->Properties)
+			if (prop->Name == name)
+				result = prop->DataOffset;
+		return result;
 	}
 
 	bool BoolProperty(UObject* obj, const char* name)

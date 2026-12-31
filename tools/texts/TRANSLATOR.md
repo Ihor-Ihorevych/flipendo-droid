@@ -35,7 +35,9 @@ rejects lines that equal or nearly equal the publisher's translation.
   `ger` `est` `ptb` `ptp` use only characters of Windows-1252 (ä ö ü ß, á é í ó ú ñ ¿ ¡, ã õ ç â ê ô à...) with straight punctuation;
   `fre` uses French letters of Windows-1252 (é è ê à â î ï ô û ù ç; write `oe`, never `œ`) with a normal space before `!` `?` `:` `;`;
   `lav` uses Latvian letters (ā č ē ģ ī ķ ļ ņ š ū ž);
-  `slv` uses Slovenian letters (č š ž) and no other accented letter.
+  `slv` uses Slovenian letters (č š ž) and no other accented letter;
+  `zhs` is Simplified Chinese with full-width punctuation (`，。！？：……`, against the plain-punctuation rule above; quotes stay straight), no
+  spaces between characters, and a Chinese character counts as **two** towards `max`.
 
 ## When done
 Reply with: the number of lines written, and a short list of anything you were unsure about (a term the glossary lacks, an

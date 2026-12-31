@@ -170,12 +170,13 @@ The gear button (below SAVE, visible in game and in menus) opens a settings pane
 
 **HP3** has one language for its menus and loading tips, the launcher's (Settings > Language, the chip in the launcher's top
 bar). Its data is the Russian edition, which has no other texts, so `android/lang/hp3/` carries our own translations of
-`HpMenu` and `SaveTips` (English `.int`, Ukrainian `.ukr`, Belarusian `.bel`, Georgian `.geo`, Latvian `.lav`, Slovenian `.slv`, French `.fre`; UTF-8). The build
+`HpMenu` and `SaveTips` (English `.int`, Ukrainian `.ukr`, Belarusian `.bel`, Georgian `.geo`, Latvian `.lav`, Slovenian `.slv`, French `.fre`, Simplified Chinese `.zhs`; UTF-8). The build
 puts them in the APK (`assets/hp3lang`); when HP3 starts, `SetupActivity.applyHp3Language` copies them into the game's
 `System` folder and writes the language in `.flipendo-language` next to it (Russian writes nothing: the edition's own). The
 engine reads that file (`HP3_LANGUAGE` on a desktop), and a text a translation lacks falls back to English, then to the
 edition's. Subtitles (`HpDialog`, `BumpDialog`) and the voices stay Russian. Ukrainian, Belarusian, Georgian, Latvian, Slovenian and French
-are drawn with system fonts (Georgian takes Noto Sans Georgian where the phone has it). `hp3-run lang <HP3 folder> <language> [folder]`
+are drawn with system fonts (Georgian takes Noto Sans Georgian where the phone has it), Chinese with the Noto Sans SC the APK puts in the
+`System` folder with the texts. `hp3-run lang <HP3 folder> <language> [folder]`
 checks a translation against the Russian files: missing and extra keys, text left Russian, characters the fonts lack.
 
 A self pack can carry more than one edition of the game, for example English and the Russian release with the Fargus voice-over:
@@ -680,7 +681,7 @@ Chamber of Secrets fixes, the Philosopher's Stone opening and loading screen, fo
 
 **New**
 - **Wand sensitivity** (Settings > Controls): 25 % to 300 % of how fast the wand stick turns the camera.
-- **Languages for the launcher and the in-game settings**: English, Українська, Беларуская and Слобожанський (Russian), later also ქართული, Latviešu, Deutsch, Español, Português (Brasil / Portugal: `Tr.java` table T4, picked from a phone set to Portuguese by its country) Slovenščina (table T5) and Français (table T6), chosen with a chip in the launcher's top bar;
+- **Languages for the launcher and the in-game settings**: English, Українська, Беларуская and Слобожанський (Russian), later also ქართული, Latviešu, Deutsch, Español, Português (Brasil / Portugal: `Tr.java` table T4, picked from a phone set to Portuguese by its country) Slovenščina (table T5), Français (table T6) and 简体中文 (table T7; a phone set to Traditional Chinese starts in English), chosen with a chip in the launcher's top bar;
   without a choice the phone's language is used. About 200 texts (`Tr.java`); the game's own texts and voices have their own switch, as before.
 - **Android TV**: the launcher is on the TV home screen with a banner, the touch screen is not required, every launcher button shows a white ring where the remote or
   gamepad is, and a TV without an "All files access" page gets the way to grant it with adb. Playing still needs a gamepad.

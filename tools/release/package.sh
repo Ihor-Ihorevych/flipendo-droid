@@ -42,6 +42,7 @@ macos)
 	for lib in $(otool -L "$APP/Contents/MacOS/SurrealEngine" | awk '/@rpath\//{print $1}'); do
 		[ -e "$APP/Contents/Frameworks/${lib#@rpath/}" ] || { echo "missing in the bundle: $lib" >&2; exit 1; }
 	done
+	mkdir -p "$APP/Contents/Resources/noto" && cp "$ROOT/resources/noto/NotoSansSC-Regular.ttf" "$APP/Contents/Resources/noto/"
 	codesign --force --deep --sign - "$APP"
 	cp "$ENGINE/Thirdparty/openal-soft/COPYING" "$STAGE/licenses/OpenAL-Soft-LGPL.txt"
 	curl -fsSL https://raw.githubusercontent.com/KhronosGroup/MoltenVK/v1.4.2/LICENSE -o "$STAGE/licenses/MoltenVK-Apache-2.0.txt"
@@ -52,6 +53,11 @@ macos)
 	;;
 esac
 
+# The font of Chinese texts (src/hp1/HP1Cyrillic.cpp); in the macOS app it is inside the bundle
+if [ "$PLATFORM" != macos ]; then
+	mkdir -p "$STAGE/noto" && cp "$ROOT/resources/noto/NotoSansSC-Regular.ttf" "$STAGE/noto/"
+fi
+cp "$ROOT/resources/noto/OFL.txt" "$STAGE/licenses/NotoSansSC-OFL.txt"
 cp "$ROOT/LICENSE" "$STAGE/LICENSE.txt"
 cp "$ENGINE/LICENSE.md" "$STAGE/licenses/SurrealEngine-and-third-party.md"
 cp "$ENGINE/SurrealGPU/LICENSE.md" "$STAGE/licenses/SurrealGPU.md"

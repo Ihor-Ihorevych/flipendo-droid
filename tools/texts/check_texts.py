@@ -7,11 +7,12 @@
 
 Errors (exit status 1): an id the game does not have, a missing id (with the install), an empty value, a placeholder or markup
 token that changed, text longer than the field takes, a character the game's encoding cannot hold, letters of the wrong
-alphabet, and a copy guard hit (our text equal or nearly equal to the publisher's own translation in the install's other
+alphabet, a Chinese character our font lacks, and a copy guard hit (our text equal or nearly equal to the publisher's own translation in the install's other
 language: our files must be our own wording). Warnings: a text equal to the English, text 25% over the English length.
 """
 import argparse
 import difflib
+import functools
 import re
 import sys
 from pathlib import Path
@@ -20,6 +21,9 @@ import textlib as T
 
 CYR = re.compile(r"[Ѐ-ӿ]")
 LATIN = re.compile(r"[A-Za-z]")
+HAN = re.compile(r"[\u4e00-\u9fff]")
+# Chinese is set with full-width punctuation, straight quotes and no spaces between characters
+CHINESE_STYLE = re.compile(r"[\u4e00-\u9fff][,;:?!]|[\u4e00-\u9fff] +[\u4e00-\u9fff]|[\u201c\u201d\u2018\u2019\uff10-\uff19\uff21-\uff3a\uff41-\uff5a]")
 FORBIDDEN = {  # letters that do not exist in the language (they give away a Russian text)
     "ukr": "ыъэёЫЪЭЁ",
     "bel": "иъщщИЪЩ" + "їєґЇЄҐ",
@@ -28,6 +32,20 @@ FORBIDDEN = {  # letters that do not exist in the language (they give away a Rus
 # the product title is the same in every Russian edition: not a wording choice
 OFFICIAL_TITLES = {"Гарри Поттер и Философский камень"}
 LATIN_LANGS = ("ger", "fre", "est", "ptb", "ptp", "lav", "slv")
+
+
+@functools.lru_cache(None)
+def chinese_font():
+    return T.font_characters(T.CHINESE_FONT)
+
+
+def simplified(c):
+    """Whether a Chinese character is one of GB 2312's, the everyday Simplified set."""
+    try:
+        c.encode("gb2312")
+        return True
+    except UnicodeEncodeError:
+        return False
 
 
 def reference_texts(game):
@@ -113,6 +131,19 @@ def check(game, code, with_source, refs):
                     errors.append("%s: typographic quote/dash/ellipsis (0x80-0x9F) has no glyph in the game's fonts: use ASCII punctuation" % where)
                 if enc == "cp1252" and any(0x80 <= b <= 0x9F for b in data):
                     errors.append("%s: typographic quote/dash/ellipsis (0x80-0x9F) has no glyph in the game's fonts: use ASCII punctuation" % where)
+            if code != "zhs" and HAN.search(value):
+                errors.append("%s: Chinese characters in another language" % where)
+            if code == "zhs":
+                if CYR.search(value):
+                    errors.append("%s: Cyrillic letters in Chinese" % where)
+                if CHINESE_STYLE.search(value):
+                    errors.append("%s: half-width punctuation, a space between characters, curly quotes or full-width letters" % where)
+                lacking = [c for c in value if ord(c) >= 0x2E80 and ord(c) not in chinese_font()]
+                if lacking:
+                    errors.append("%s: not in the Chinese font (tools/texts/subset_font.py): %s" % (where, "".join(lacking)))
+                traditional = [c for c in value if HAN.match(c) and not simplified(c)]
+                if traditional:
+                    errors.append("%s: not Simplified Chinese: %s" % (where, "".join(traditional)))
             if code in LATIN_LANGS and CYR.search(value):
                 errors.append("%s: Cyrillic letters in a Latin-script language" % where)
             if code in FORBIDDEN and any(c in value for c in FORBIDDEN[code]):
@@ -123,9 +154,10 @@ def check(game, code, with_source, refs):
                 source = src[i][2]
                 if sorted(T.TOKEN.findall(source)) != sorted(T.TOKEN.findall(value)):
                     errors.append("%s: placeholders or markup changed (%s -> %s)" % (where, T.TOKEN.findall(source), T.TOKEN.findall(value)))
-                if len(value) > T.max_length(source):
-                    errors.append("%s: %d characters, the field takes %d" % (where, len(value), T.max_length(source)))
-                elif len(source) > 20 and len(value) > len(source) * 1.25:
+                size = T.width(value) if code == "zhs" else len(value)
+                if size > T.max_length(source):
+                    errors.append("%s: %d characters, the field takes %d" % (where, size, T.max_length(source)))
+                elif len(source) > 20 and size > len(source) * 1.25:
                     warnings.append("%s: 25%% longer than the English" % where)
                 if value.strip().lower() == source.strip().lower() and len(source) > 3 and " " in source.strip():
                     warnings.append("%s: same as the English" % where)

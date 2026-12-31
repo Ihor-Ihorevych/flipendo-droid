@@ -341,4 +341,56 @@ final class IniRepair {
             in.close();
         }
     }
+
+    /**
+     * The translated .int file with the original's lines it lacks added at its end (under their sections), so a key the
+     * translation doesn't have shows the English text instead of an error. The original is single-byte text; so is the
+     * translation, except one that starts with the UTF-8 byte order mark (Chinese), which gets the added lines as UTF-8.
+     */
+    static byte[] merge(byte[] translated, byte[] original) throws IOException {
+        if (original == null) {
+            return translated;
+        }
+        java.nio.charset.Charset latin = java.nio.charset.StandardCharsets.ISO_8859_1;
+        boolean utf8 = translated.length >= 3 && (translated[0] & 0xFF) == 0xEF && (translated[1] & 0xFF) == 0xBB && (translated[2] & 0xFF) == 0xBF;
+        java.nio.charset.Charset source = utf8 ? java.nio.charset.Charset.forName("windows-1252") : latin;
+        java.nio.charset.Charset target = utf8 ? java.nio.charset.StandardCharsets.UTF_8 : latin;
+        int start = utf8 ? 3 : 0;
+        java.util.Set<String> have = new java.util.HashSet<>();
+        String section = "";
+        for (String line : new String(translated, start, translated.length - start, latin).split("\r?\n")) {
+            String t = line.trim();
+            if (t.startsWith("[") && t.endsWith("]")) {
+                section = t.toLowerCase();
+            } else if (t.indexOf('=') > 0) {
+                have.add(section + "|" + t.substring(0, t.indexOf('=')).trim().toLowerCase());
+            }
+        }
+        java.util.LinkedHashMap<String, StringBuilder> missing = new java.util.LinkedHashMap<>();
+        section = "";
+        String header = "";
+        for (String line : new String(original, source).split("\r?\n")) {
+            String t = line.trim();
+            if (t.startsWith("[") && t.endsWith("]")) {
+                section = t.toLowerCase();
+                header = t;
+            } else if (t.indexOf('=') > 0 && !have.contains(section + "|" + t.substring(0, t.indexOf('=')).trim().toLowerCase())) {
+                StringBuilder lines = missing.get(header);
+                if (lines == null) {
+                    lines = new StringBuilder();
+                    missing.put(header, lines);
+                }
+                lines.append(line).append("\r\n");
+            }
+        }
+        if (missing.isEmpty()) {
+            return translated;
+        }
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        out.write(translated);
+        for (java.util.Map.Entry<String, StringBuilder> e : missing.entrySet()) {
+            out.write(("\r\n" + e.getKey() + "\r\n" + e.getValue()).getBytes(target));
+        }
+        return out.toByteArray();
+    }
 }
